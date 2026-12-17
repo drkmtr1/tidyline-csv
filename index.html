@@ -655,6 +655,74 @@
           font-size: 11px;
         }
       }
+
+      #bulk {
+        border-color: #e9b297;
+        color: #9d3612;
+        background: #fff4ee;
+        padding: 6px 11px;
+      }
+      #bulk:hover:enabled {
+        background: #ffe4d8;
+      }
+      #bulk[hidden] {
+        display: none;
+      }
+      #batch {
+        width: min(94%, 640px);
+      }
+      #batchList {
+        max-height: 43vh;
+        overflow: auto;
+        border-block: 1px solid var(--rule);
+        padding: 0 8px;
+      }
+      #batchList section {
+        padding: 12px 0;
+      }
+      #batchList section + section {
+        border-top: 1px solid var(--rule);
+      }
+      #batchList .diff {
+        margin: 6px 0;
+        overflow-wrap: anywhere;
+      }
+      #batch .actions {
+        padding: 16px 0 0;
+        border: 0;
+      }
+      #saveSession {
+        width: 100%;
+        margin-top: 10px;
+      }
+      .statusLine {
+        font-size: 14px;
+        color: var(--green);
+        font-weight: 600;
+        margin: 12px 0;
+      }
+      .statusLine:empty {
+        display: none;
+      }
+      #sessionError {
+        color: var(--clay);
+        font-size: 14px;
+      }
+      .bottom {
+        margin: 10px auto;
+      }
+      @media (max-width: 720px) {
+        .foot {
+          padding: 10px;
+        }
+        .foot #bulk {
+          order: -1;
+          width: 100%;
+        }
+        .bottom .flex {
+          gap: 4px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -676,7 +744,8 @@
     >
     <main class="wrap">
       <input hidden type="file" accept=".csv,text/csv" id="file" />
-      <div role="alert" id="notice"></div>
+      <input hidden type="file" accept=".json,application/json" id="sessionFile" />
+      <div role="alert" id="notice"></div><div class="statusLine" role="status" id="result"></div>
       <div class="top flex spread">
         <div
           ><span class="kicker">Data cleanup</span><h1 id="title">Inventory review</h1
@@ -698,7 +767,7 @@
           ></div>
           <div class="line labels" id="labels"></div><div id="list"></div>
           <div class="foot flex spread"
-            ><span class="hint" id="count"></span
+            ><span class="hint" id="count"></span><button id="bulk" hidden></button
             ><div class="flex"
               ><button class="icon" id="prev" aria-label="Previous page" data-icon="back"></button
               ><span class="mono" id="page"></span
@@ -712,9 +781,27 @@
           ><button id="rules" data-modal="config"><span data-icon="settings"></span>Cleanup rules</button
           ><button class="ghost" id="undo"><span data-icon="undo"></span>Undo</button
           ><button class="ghost" id="reset">Reset</button></div
-        ><button class="ghost" id="sample">Load sample</button></div
+        ><div class="flex"
+          ><button class="ghost" id="sample">Load sample</button
+          ><button id="resume"><span data-icon="up"></span>Resume session</button></div
+        ></div
       >
     </main>
+    <dialog id="batch">
+      <div class="flex spread"
+        ><h2>Review formatting</h2
+        ><button class="icon" data-close aria-label="Close" data-icon="close"></button
+      ></div>
+      <p id="batchInfo"></p>
+      <div id="batchList"></div
+      ><p class="hint"
+        >Dots in the original mark ordinary spaces. Check that spacing is cosmetic before applying these
+        changes.</p
+      >
+      <div class="actions flex"
+        ><button data-close>Cancel</button><button id="acceptBatch" class="hot"></button
+      ></div>
+    </dialog>
     <dialog id="config"
       ><div class="flex spread"
         ><h2>Cleanup rules</h2><button class="icon" data-close aria-label="Close" data-icon="close"></button
@@ -729,14 +816,14 @@
       <label><input id="email" type="checkbox" /> Lowercase email domains</label>
       <label><input id="blank" type="checkbox" /> Flag empty fields for review</label>
       <p class="hint"
-        >Exact matches use the proposed text and preserve case. Empty keys always need review. Repeated full
-        rows are flagged regardless of key.</p
+        >Matches use case-sensitive export text. A repeated key, identical row or blank key blocks approval.
+        Held rows are excluded from matching.</p
       >
       <button class="dark" id="apply">Apply rules &amp; restart review</button></dialog
     >
     <dialog id="out"
       ><div class="flex spread"
-        ><h2>Export CSV</h2><button class="icon" data-close aria-label="Close" data-icon="close"></button
+        ><h2>Export review</h2><button class="icon" data-close aria-label="Close" data-icon="close"></button
       ></div>
       <p id="summary"></p>
       <button class="dark" id="ready">Ready rows</button>
@@ -745,8 +832,13 @@
         >Ready rows use the current values. The review log includes every original row, its decision, flags
         and current proposal. Text beginning with a spreadsheet formula trigger is prefixed with an
         apostrophe in both files. Import identifiers as text to preserve leading zeros.</p
-      ></dialog
-    >
+      >
+      <button id="saveSession">Save session (.json)</button>
+      <p class="hint"
+        >Save the original data, rules, decisions, saved edits and current view in a plain-text file. Keep
+        it private. Choose Resume session to continue later. Undo history and unsaved typing stay here.</p
+      ><div id="sessionError" role="alert"></div
+    ></dialog>
     <dialog id="confirm"
       ><h2 id="question"></h2><p id="warning"></p
       ><div class="flex"
@@ -918,14 +1010,16 @@
       const hasFormula = (s) =>
         /^[\s\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u206f]*[=+@\-＝＋＠－]/u.test(s) ||
         /^[\t\r\n]/.test(s);
-      function propose(s) {
+      function propose(s, settings) {
         if (settings.trim) s = s.trim();
         if (settings.spaces) s = s.replace(/ {2,}/g, " ");
         if (settings.email && /^[^\s@]+@[^\s@]+$/.test(s))
           s = s.slice(0, s.indexOf("@") + 1) + s.split("@")[1].toLowerCase();
         return s;
       }
-      function analyze() {
+      // Build the full active index before evaluating decisions. Use the protected CSV
+      // representation so a literal apostrophe cannot disguise a collision on export.
+      function evaluateRows(data, settings, decisions) {
         const seen = new Map(),
           keys = new Map();
         function group(map, key, i) {
@@ -933,9 +1027,9 @@
           map.get(key).push(i);
           return map.get(key);
         }
-        records = data.rows.map((original, i) => {
+        const records = data.rows.map((original, i) => {
           const decision = decisions.get(i);
-          const values = decision?.values || original.map(propose);
+          const values = decision?.values || original.map((v) => propose(v, settings));
           const row = {
             i,
             original,
@@ -958,18 +1052,32 @@
             row.flags.push("Check email");
           if (values.some((v, k) => !v.trim() && (settings.blank || settings.key === k)))
             row.flags.push("Missing value");
-          row.group = group(seen, JSON.stringify(values), i);
-          if (settings.key >= 0 && values[settings.key].trim())
-            row.keyGroup = group(keys, values[settings.key], i);
+          row.missingKey = settings.key >= 0 && !values[settings.key].trim();
+          if (row.decision !== "held") {
+            const protectedValues = values.map(safeCell);
+            row.group = group(seen, JSON.stringify(protectedValues), i);
+            if (settings.key >= 0 && !row.missingKey)
+              row.keyGroup = group(keys, protectedValues[settings.key], i);
+          }
           return row;
         });
-        counts = { ready: 0, review: 0, held: 0 };
+        const counts = { ready: 0, review: 0, held: 0 };
         for (const r of records) {
           if (r.group.length > 1) r.flags.unshift("Duplicate row");
           else if (r.keyGroup.length > 1) r.flags.unshift("Repeated key");
-          r.status = r.decision || (r.flags.length ? "review" : "ready");
+          r.blocked = r.group.length > 1 || r.keyGroup.length > 1 || r.missingKey;
+          r.status =
+            r.decision === "held"
+              ? "held"
+              : r.blocked
+                ? "review"
+                : r.decision || (r.flags.length ? "review" : "ready");
           counts[r.status]++;
         }
+        return { records, counts };
+      }
+      function analyze() {
+        ({ records, counts } = evaluateRows(data, settings, decisions));
       }
       function initialize(input, name) {
         data = input;
@@ -991,6 +1099,7 @@
         editing = false;
         $("query").value = "";
         $("notice").textContent = "";
+        $("result").textContent = "";
         analyze();
         selected = records.find((r) => r.status === "review")?.i ?? 0;
         page = Math.floor(selected / pageSize);
@@ -1050,6 +1159,9 @@
         $("undo").disabled = !historyStack.length;
         const visible = matches(),
           pages = Math.max(1, Math.ceil(visible.length / pageSize));
+        const n = visible.filter(lowRisk).length;
+        $("bulk").hidden = !n;
+        $("bulk").textContent = "Review " + n + " formatting " + (n === 1 ? "fix" : "fixes");
         page = Math.min(page, pages - 1);
         const start = page * pageSize,
           chunk = visible.slice(start, start + pageSize);
@@ -1101,6 +1213,7 @@
       }
       function inspect() {
         const r = records[selected];
+        $("bulk").disabled = editing;
         if (!r) {
           $("review").innerHTML = '<p class="empty">Select a row to inspect its values.</p>';
           return;
@@ -1114,7 +1227,7 @@
                 .slice(0, 4)
                 .map((i) => '<button data-jump="' + i + '">' + (i + 1) + "</button>")
                 .join(" ") +
-              " before approving."
+              ". Hold one or edit its values to clear this conflict."
             : r.flags.includes("Formula-like value")
               ? "Formula-like text will receive an apostrophe on export."
               : r.flags.includes("Missing value")
@@ -1124,11 +1237,17 @@
                   : r.flags.length
                     ? "Original → proposed. Dots mark spaces in the original text."
                     : "This row matches the current rules.";
+        if (r.missingKey) message = "Fill the key field or hold this row. Empty keys cannot be approved.";
+        if (r.status === "held")
+          message =
+            "Held rows are excluded from matching and export. Return to review to check for conflicts.";
         const changed = r.original.filter((v, k) => v !== r.values[k]).length;
         const heading =
-          r.flags.length === 1 && changed
-            ? changed + " proposed change" + (changed === 1 ? "" : "s")
-            : r.flags.join(" · ") || "Ready to export";
+          r.status === "held"
+            ? "On hold"
+            : r.flags.length === 1 && changed
+              ? changed + " proposed change" + (changed === 1 ? "" : "s")
+              : r.flags.join(" · ") || "Ready to export";
         const fields = r.values
           .map((v, k) => {
             const raw = r.original[k];
@@ -1173,9 +1292,13 @@
           '<div class="actions flex">' +
           (editing
             ? '<button class="hot" id="save">Save for review</button>'
-            : '<button id="hold">Hold row</button><button class="hot" id="approve">' +
-              icon("check") +
-              "Approve row</button>") +
+            : r.status === "held"
+              ? '<button id="release">Return to review</button>'
+              : '<button id="hold">Hold row</button><button class="hot" id="approve" ' +
+                (r.blocked ? "disabled" : "") +
+                ">" +
+                icon("check") +
+                "Approve row</button>") +
           "</div>";
         $("edit").onclick = () => {
           editing = !editing;
@@ -1193,16 +1316,106 @@
                 $("v" + k).value === v.replace(/\r\n?/g, "\n") ? v : $("v" + k).value,
               ),
             );
+        else if (r.status === "held") $("release").onclick = () => change("review", r.values);
         else {
           $("hold").onclick = () => change("held", r.values);
           $("approve").onclick = () => change("ready", r.values);
         }
       }
+      // Batch edits touch only untouched, single-issue records. Restrict whitespace
+      // rewrites to known descriptive fields and protect all configured keys.
+      function lowRisk(r) {
+        if (r.status !== "review" || r.decision || r.flags.length !== 1 || r.flags[0] !== "Changed text")
+          return false;
+        return r.original.every((v, k) => {
+          const next = r.values[k];
+          if (!next.trim() || hasFormula(v) || /[\r\n\t]/.test(v)) return false;
+          if (v === next) return true;
+          if (k === settings.key) return false;
+          const name = data.headers[k].trim().toLowerCase();
+          if (
+            /^(product( name)?|item( name)?|description|supplier|vendor|category|color|colour)$/.test(name)
+          ) {
+            return !v.includes("@") && next === v.trim().replace(/ {2,}/g, " ");
+          }
+          if (!/^(e[-_ ]?mail)( address)?$/.test(name) || !/^\S+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(v))
+            return false;
+          const at = v.indexOf("@") + 1;
+          return next === v.slice(0, at) + v.slice(at).toLowerCase();
+        });
+      }
+      let batchRows = [];
+      $("bulk").onclick = () => {
+        batchRows = matches().filter(lowRisk);
+        if (!batchRows.length || editing) return;
+        $("batchInfo").textContent =
+          "Across all matching pages, only descriptive spacing and email domain case qualify. Rows with edits, conflicts or other issues stay out.";
+        $("acceptBatch").textContent =
+          "Approve " + batchRows.length + " " + (batchRows.length === 1 ? "row" : "rows");
+        $("batchList").innerHTML = batchRows
+          .map(
+            (r) =>
+              "<section><h3>Row " +
+              (r.i + 1) +
+              "</h3>" +
+              r.original
+                .map((before, k) =>
+                  before === r.values[k]
+                    ? ""
+                    : '<div class="diff"><small>' +
+                      escapeHTML(data.headers[k]) +
+                      "</small><del>" +
+                      escapeHTML(before.replace(/ /g, "·")) +
+                      "</del>" +
+                      icon("arrow") +
+                      "<ins>" +
+                      escapeHTML(r.values[k]) +
+                      "</ins></div>",
+                )
+                .join("") +
+              "</section>",
+          )
+          .join("");
+        $("batch").showModal();
+        $("batchList").scrollTop = 0;
+      };
+      $("acceptBatch").onclick = () => {
+        $("batch").close();
+        const valid = batchRows.filter((r) => records[r.i] === r && lowRisk(r));
+        if (valid.length !== batchRows.length || !valid.length) return;
+        applyDecisions(valid.map((r) => [r.i, { status: "ready", values: r.values }]));
+      };
       function change(status, values) {
-        historyStack.push({ selected, old: decisions.get(selected), filter, q: $("query").value, page });
-        decisions.set(selected, { status, values });
+        if (status === "ready" && records[selected].blocked) return;
+        applyDecisions([[selected, { status, values }]]);
+      }
+      function applyDecisions(changes) {
+        const old = new Map();
+        for (const [i, decision] of changes) {
+          old.set(i, decisions.get(i));
+          decisions.set(i, decision);
+        }
         editing = false;
         analyze();
+        // A newly conflicting prior approval must be reviewed again even if the
+        // collision is later cleared. Record the entire transition in one undo step.
+        let revoked = 0;
+        for (const r of records) {
+          if (r.blocked && r.decision === "ready") {
+            if (!old.has(r.i)) old.set(r.i, decisions.get(r.i));
+            r.decision = "review";
+            decisions.set(r.i, { status: "review", values: r.values });
+            revoked++;
+          }
+        }
+        historyStack.push({ selected, old, filter, q: $("query").value, page });
+        $("notice").textContent = "";
+        $("result").textContent = revoked
+          ? revoked + " prior approval(s) returned to review due to a conflict."
+          : changes.length > 1
+            ? changes.length + " rows approved together. Undo reverses the whole batch."
+            : "";
+        const status = changes[0][1].status;
         if (status !== "review") {
           const available = matches().filter((x) => x.status === "review");
           const next = available.find((x) => x.i > selected) || available[0];
@@ -1230,8 +1443,11 @@
       $("undo").onclick = () => {
         const t = historyStack.pop();
         if (!t) return;
-        if (t.old) decisions.set(t.selected, t.old);
-        else decisions.delete(t.selected);
+        for (const [i, prior] of t.old) {
+          if (prior) decisions.set(i, prior);
+          else decisions.delete(i);
+        }
+        $("result").textContent = "";
         selected = t.selected;
         filter = t.filter;
         $("query").value = t.q;
@@ -1356,7 +1572,155 @@
           " held rows are excluded from the ready file." +
           (editing ? " Unsaved edits are excluded." : "");
         $("ready").disabled = !counts.ready;
+        $("sessionError").textContent = "";
         $("out").showModal();
+      };
+      // Sessions are local snapshots. Validate every part before replacing the open file.
+      // The checksum detects accidental changes. It does not authenticate a sender.
+      const sessionLimit = 32 * 1024 * 1024;
+      function checksum(payload) {
+        const bytes = new TextEncoder().encode(JSON.stringify(payload));
+        let h = 2166136261;
+        for (const byte of bytes) h = Math.imul(h ^ byte, 16777619);
+        return (h >>> 0).toString(16).padStart(8, "0");
+      }
+      function sessionState() {
+        return {
+          version: 1,
+          filename,
+          data,
+          settings,
+          decisions: [...decisions],
+          view: { selected, filter, page, query: $("query").value },
+        };
+      }
+      function decodeSession(text) {
+        const invalid = () => {
+          throw Error("Invalid review session. Select a complete Tidyline JSON file.");
+        };
+        const exact = (obj, keys) =>
+          obj !== null &&
+          typeof obj === "object" &&
+          !Array.isArray(obj) &&
+          Object.keys(obj).length === keys.length &&
+          keys.every((k) => Object.hasOwn(obj, k));
+        const cell = (v) => typeof v === "string" && !v.includes("\0");
+        const doc = JSON.parse(text);
+        if (!exact(doc, ["payload", "checksum"])) invalid();
+        const s = doc.payload;
+        if (
+          !exact(s, ["version", "data", "settings", "decisions", "filename", "view"]) ||
+          s.version !== 1 ||
+          !cell(s.filename) ||
+          !exact(s.data, ["headers", "rows"])
+        )
+          invalid();
+        const { headers, rows } = s.data,
+          opts = s.settings,
+          view = s.view;
+        if (
+          !Array.isArray(headers) ||
+          headers.length < 1 ||
+          headers.length > 40 ||
+          !headers.every((v) => cell(v) && v.trim()) ||
+          new Set(headers.map((v) => v.trim().toLowerCase())).size !== headers.length
+        )
+          invalid();
+        const validRow = (r) => Array.isArray(r) && r.length === headers.length && r.every(cell);
+        if (!Array.isArray(rows) || !rows.length || rows.length > 5000 || !rows.every(validRow)) invalid();
+        if (
+          !s.filename &&
+          JSON.stringify([headers, rows]) !== JSON.stringify([sample().headers, sample().rows])
+        )
+          invalid();
+        const flags = ["trim", "spaces", "email", "blank"];
+        if (
+          !exact(opts, [...flags, "key"]) ||
+          !flags.every((k) => typeof opts[k] === "boolean") ||
+          !Number.isInteger(opts.key) ||
+          opts.key < -1 ||
+          opts.key >= headers.length
+        )
+          invalid();
+        if (!Array.isArray(s.decisions) || s.decisions.length > rows.length) invalid();
+        const saved = new Map();
+        for (const entry of s.decisions) {
+          if (!Array.isArray(entry) || entry.length !== 2) invalid();
+          const [i, d] = entry;
+          if (
+            !Number.isInteger(i) ||
+            i < 0 ||
+            i >= rows.length ||
+            saved.has(i) ||
+            !exact(d, ["status", "values"]) ||
+            !["ready", "review", "held"].includes(d.status) ||
+            !validRow(d.values)
+          )
+            invalid();
+          saved.set(i, d);
+        }
+        if (
+          !exact(view, ["selected", "page", "filter", "query"]) ||
+          !cell(view.query) ||
+          !Object.keys(titles).includes(view.filter) ||
+          !Number.isInteger(view.selected) ||
+          view.selected < -1 ||
+          view.selected >= rows.length ||
+          !Number.isInteger(view.page) ||
+          view.page < 0 ||
+          view.page >= Math.ceil(rows.length / pageSize)
+        )
+          invalid();
+        if (doc.checksum !== checksum(s))
+          throw Error("Session checksum mismatch. Use the original download.");
+        const checked = evaluateRows(s.data, opts, saved);
+        if (checked.records.some((r) => r.blocked && r.decision === "ready"))
+          throw Error("Session contains conflicting approvals.");
+        return { s, saved, checked };
+      }
+      $("saveSession").onclick = () => {
+        const payload = sessionState();
+        const file = new Blob([JSON.stringify({ payload, checksum: checksum(payload) })], {
+          type: "application/json",
+        });
+        if (file.size > sessionLimit) {
+          $("sessionError").textContent = "Session exceeds 32 MiB. Save the CSV review log instead.";
+          return;
+        }
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(file);
+        a.download = "tidyline-session.json";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      };
+      $("resume").onclick = () => $("sessionFile").click();
+      $("sessionFile").onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        e.target.value = "";
+        try {
+          if (file.size > sessionLimit) throw Error("Maximum session size is 32 MiB.");
+          const { s, saved, checked } = decodeSession(
+            new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer()),
+          );
+          discard(() => {
+            ({ filename, data, settings } = s);
+            decisions = saved;
+            ({ records, counts } = checked);
+            ({ selected, page, filter } = s.view);
+            $("query").value = s.view.query;
+            editing = false;
+            historyStack = [];
+            $("notice").textContent = "";
+            $("result").textContent = "Session restored. " + saved.size + " saved row decisions.";
+            render();
+          });
+        } catch (error) {
+          $("notice").textContent =
+            "Resume failed. " +
+            (error instanceof SyntaxError ? "Invalid JSON." : error.message) +
+            " Your current review is unchanged.";
+        }
       };
       $("ready").onclick = () => download("ready");
       $("issues").onclick = () => download("audit");
