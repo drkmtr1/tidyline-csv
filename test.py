@@ -311,6 +311,56 @@ def checks():
         page.click('#undo')
         assert counts()==[0,6,0]
         page.set_viewport_size({'width':1400,'height':950})
+        # Standalone reconciliation is computed from all records even while
+        # the app shows a single match. The report omits all raw field values.
+        page.reload()
+        page.click('#bulk')
+        page.click('#acceptBatch')
+        page.click('[data-issue="clash"]')
+        page.click('#compare')
+        page.check('#matchGrid input[value="2"]')
+        page.click('#resolve')
+        page.fill('#query','apron')
+        assert page.locator('.record').count()==1
+
+        def report():
+            page.click('#export')
+            with page.expect_download() as result:
+                page.click('#report')
+            page.click('#out [data-close]')
+            assert result.value.suggested_filename=='tidyline-quality-report.html'
+            doc=browser.new_page(viewport={'width':375,'height':812})
+            doc.set_default_timeout(1800)
+            doc.set_content(result.value.path().read_text(encoding='utf-8'))
+            assert doc.locator('script,iframe,link').count()==0
+            assert doc.evaluate('document.documentElement.scrollWidth<=innerWidth')
+            assert 'orders@' not in doc.content()
+            return doc
+
+        doc=report()
+        assert '80.6%' in doc.inner_text('.headline')
+        assert '22 ready' in doc.inner_text('#before')
+        assert '29 ready + 6 in review + 1 held = 36' in doc.inner_text('#reconciliation')
+        assert doc.locator('#pending tbody tr').count()==6
+        assert doc.locator('#held tbody tr').count()==1
+        assert doc.inner_text('#held tbody th')=='9'
+        assert doc.locator('tfoot td').all_text_contents()==['14','6','-8']
+        assert 'Linen apron' not in doc.content()
+        assert doc.pdf(format='A4').startswith(b'%PDF')
+        doc.close()
+
+        # A clean file has no fabricated issues, and embedded markup is never executed.
+        page.reload()
+        page.set_input_files('#file',{'name':'<i>source.csv','mimeType':'text/csv',
+                                      'buffer':b'id,product\n1,<b>private</b>'})
+        page.wait_for_selector('text=File review')
+        doc=report()
+        assert '100.0%' in doc.inner_text('.headline')
+        assert not doc.locator('#pending,#held').count()
+        assert 'private' not in doc.content()
+        assert doc.locator('.meta i').count()==0
+        assert '<i>source.csv' in doc.inner_text('.meta')
+        doc.close()
         assert not errors, errors
         browser.close()
         print('Tidyline browser checks passed')

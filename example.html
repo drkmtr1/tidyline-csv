@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Tidyline · Quality report</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:930px;background:#fffefa;padding:36px 5%;color:#262421;font:15px/1.5 Arial,Helvetica,sans-serif}
+header,footer,.headline,.totals{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px}
+header{padding-bottom:12px;border-bottom:2px solid #262421}
+header strong{font-size:22px;letter-spacing:-1px}
+header strong:before{content:"";display:inline-block;width:20px;height:14px;transform:skewX(-16deg);background:repeating-linear-gradient(#d33c12 0 3px,transparent 3px 5px);margin-right:9px}
+small,footer,.meta,p{font-size:14px;color:#655e55}
+h1{font:400 clamp(34px,5vw,50px)/1.1 Georgia,serif;letter-spacing:-.045em;margin:26px 0 8px}
+h2{font-size:20px;margin:22px 0 9px;letter-spacing:-.04em;break-after:avoid}
+h2 small{margin-left:6px;color:#a43e19}
+.meta{overflow-wrap:anywhere;margin-bottom:22px}
+.headline{padding:20px 22px;background:#f2f1ea;border-radius:12px;border:1px solid #e1ded4;gap:16px}
+.headline strong{font:400 48px/1.1 Georgia,serif;letter-spacing:-.045em;color:#24563e}
+.headline span{display:block;font-size:14px}
+.headline b{font-size:18px}
+.period{display:grid;grid-template-columns:84px auto minmax(230px,37%);gap:12px;align-items:center;margin:13px 0;font-size:14px}
+.track{height:16px;display:flex;overflow:hidden;border-radius:3px}
+.track i+i{border-left:1px solid white}
+.totals b{color:#24563e}.totals span:first-of-type{color:#a43e19}
+p{margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:left;table-layout:fixed}
+td,th{padding:7px 9px;border-bottom:1px solid #dfdcd4;vertical-align:top;overflow-wrap:anywhere}
+thead{background:#f2f1ea;font-size:13px;color:#59534a}
+tbody th{font-weight:500}
+tfoot{font-weight:bold}
+table.counts :is(td,th):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.counts th:first-child{width:43%}
+.exceptions th:first-child{width:12%}
+.line{margin:18px 0;padding:9px 0;border-block:1px solid #d8d3c6}
+footer{margin-top:24px;border-top:1px solid #bdb8ad;padding-top:10px}
+@media screen and (max-width:680px){
+ body{padding:18px 4%;font-size:14px}.headline{padding:14px}
+ .period{grid-template-columns:74px auto;gap:6px}.totals{grid-column:2}
+ .totals,small,p,.meta,table,thead{font-size:12px}
+ td,th{padding:7px 4px}.exceptions th:first-child{width:15%}.counts th:first-child{width:38%}
+}
+@page{margin:12mm}
+@media print{
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body{width:100%;max-width:none;padding:0;background:white;font-size:10pt;line-height:1.25}
+ small,footer,.meta,p,table,thead,.period,.headline span{font-size:9pt}
+ .headline,.period,tr,.line,footer{break-inside:avoid}
+ h1{font-size:23pt;margin-top:8pt} h2{font-size:13pt;margin-top:8pt;margin-bottom:5pt}
+ .headline{padding:9px}.headline strong{font-size:28pt}.headline b{font-size:12pt}
+ .exceptions b,.exceptions br{display:none}td,th{padding:2.8pt}.period{margin:6px 0}.line{margin:8px 0;padding:6px 0}p{margin:4pt 0}.meta{margin-bottom:10px}footer{margin-top:8px}thead{display:table-header-group}
+}
+</style>
+</head><body>
+<header><strong>Tidyline</strong><small>2026-12-17 07:30 UTC</small></header>
+<h1>Data quality report</h1>
+<div class="meta"><bdi>spring_catalog.csv</bdi> · Synthetic sample · 36 records · 5 columns</div>
+<div class="headline">
+<div><strong>80.6%</strong><span>Ready for export</span></div>
+<div><b>29 of 36 ready</b><span>+7 since first pass</span></div>
+<div><b>7 excluded</b><span>6 awaiting review · 1 held</span></div>
+</div>
+<h2>File reconciliation</h2>
+<div class="period" id="before"><b>First pass</b><div class="track" aria-hidden="true"><i style="width:61.111111111111114%;background:#306550"></i><i style="width:38.888888888888886%;background:#ed5021"></i></div><div class="totals"><b>22 ready</b><span>14 in review</span><span>0 held</span></div></div><div class="period" id="current"><b>Current</b><div class="track" aria-hidden="true"><i style="width:80.55555555555556%;background:#306550"></i><i style="width:16.666666666666668%;background:#ed5021"></i><i style="width:2.7777777777777777%;background:#a09c94"></i></div><div class="totals"><b>29 ready</b><span>6 in review</span><span>1 held</span></div></div>
+<p id="reconciliation">29 ready + 6 in review + 1 held = 36 source records. Of the ready records, 7 were explicitly approved and 6 have changed field values before CSV protection.</p>
+<h2>Open reviews by primary issue</h2>
+<table class="counts"><thead><tr><th scope="col">Issue</th><th scope="col">First pass</th><th scope="col">Current</th><th scope="col">Change</th></tr></thead>
+<tbody><tr><th scope="row">Key clashes</th><td>2</td><td>0</td><td>-2</td></tr><tr><th scope="row">Duplicate rows</th><td>2</td><td>2</td><td>0</td></tr><tr><th scope="row">Missing values</th><td>4</td><td>4</td><td>0</td></tr><tr><th scope="row">Formatting</th><td>6</td><td>0</td><td>-6</td></tr></tbody><tfoot><tr><th scope="row">In review</th><td>14</td><td>6</td><td>-8</td></tr></tfoot></table>
+<p>Each open record counts once. Holding a record removes it from the queue and can clear a conflict on another row. A lower count can also reflect a manual approval or a change in priority.</p>
+<div class="line"><b>Scope</b><p>The entire file under the current rules, before and after recorded decisions. Search filters and unsaved edits are excluded. Row numbers start at 1 after the header. Use the CSV review log to inspect field values.</p>
+<p>Rules · trim outer spaces · collapse repeated spaces · lowercase email domains · flag empty fields · compare keys in column 1</p></div>
+<section id="pending"><h2>Awaiting review <small>6</small></h2><table class="exceptions"><thead><tr><th scope="col">Row</th><th scope="col">First pass</th><th scope="col">Current status</th></tr></thead><tbody><tr><th scope="row">4</th><td>Missing value</td><td><b>Missing values</b><br>Check the empty field</td></tr><tr><th scope="row">11</th><td>Missing value</td><td><b>Missing values</b><br>Check the empty field</td></tr><tr><th scope="row">19</th><td>Missing value</td><td><b>Missing values</b><br>Check the empty field</td></tr><tr><th scope="row">24</th><td>Missing value</td><td><b>Missing values</b><br>Check the empty field</td></tr><tr><th scope="row">26</th><td>Duplicate row</td><td><b>Duplicate rows</b><br>Compare matching rows</td></tr><tr><th scope="row">27</th><td>Duplicate row</td><td><b>Duplicate rows</b><br>Compare matching rows</td></tr></tbody></table></section><section id="held"><h2>Held records <small>1</small></h2><table class="exceptions"><thead><tr><th scope="col">Row</th><th scope="col">First pass</th><th scope="col">Current status</th></tr></thead><tbody><tr><th scope="row">9</th><td>Repeated key</td><td><b>Held by reviewer</b><br>Excluded from matching</td></tr></tbody></table></section>
+
+<footer><b>Tidyline</b><span>Local review snapshot · Field contents omitted</span></footer>
+</body></html>

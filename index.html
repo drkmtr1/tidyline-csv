@@ -924,6 +924,35 @@
           font-size: 13px;
         }
       }
+      #report {
+        width: 100%;
+        justify-content: center;
+        white-space: normal;
+        background: var(--green);
+        border-color: var(--green);
+        color: white;
+      }
+      #report:hover {
+        background: #17402f;
+      }
+      @media (max-width: 370px) {
+        #conflicts {
+          width: 98%;
+          padding: 11px;
+        }
+        #matchGrid th:first-child {
+          width: 73px;
+        }
+        #matchGrid th,
+        #matchGrid td {
+          padding: 7px 5px;
+          font-size: 12px;
+        }
+        #matchGrid label {
+          font-size: 12px;
+          gap: 3px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -1051,6 +1080,11 @@
         >Ready rows use the current values. The review log includes every original row, its decision, flags
         and current proposal. Text beginning with a spreadsheet formula trigger is prefixed with an
         apostrophe in both files. Import identifiers as text to preserve leading zeros.</p
+      >
+      <button id="report"><span data-icon="down"></span>Download quality report (.html)</button>
+      <p class="hint"
+        >Print a standalone summary of the entire file. Includes the filename and open row numbers. Cell
+        contents are omitted.</p
       >
       <button id="saveSession">Save session (.json)</button>
       <p class="hint"
@@ -1738,7 +1772,7 @@
           .join("");
         $("matchGrid").innerHTML =
           '<table style="min-width:' +
-          (innerWidth < 601 ? 90 + rows.length * 94 : 145 + rows.length * 180) +
+          (innerWidth < 601 ? (innerWidth <= 370 ? 73 : 90) + rows.length * 94 : 145 + rows.length * 180) +
           'px"><thead><tr><th scope="col">Keep one</th>' +
           head +
           "</tr></thead><tbody>" +
@@ -1978,6 +2012,199 @@
         const text = String(v);
         return '"' + (hasFormula(text) ? "'" : "") + text.replace(/"/g, '""') + '"';
       }
+      // Rebuild the initial queue with the same rules as the live file. The
+      // comparison is independent of the current search, page and unsaved edits.
+      function qualityReport() {
+        const initial = evaluateRows(data, settings, new Map());
+        const before = initial.counts;
+        const total = records.length;
+        const startIssues = issues(initial.records),
+          nowIssues = issues(records);
+        const source = escapeHTML(filename || "spring_catalog.csv");
+        const timestamp = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
+        const delta = counts.ready - before.ready;
+        const signed = (n) => (n > 0 ? "+" + n : String(n));
+        const changed = records.filter(
+          (r) => r.status === "ready" && r.values.some((v, k) => v !== r.original[k]),
+        ).length;
+        const approved = records.filter((r) => r.status === "ready" && r.decision === "ready").length;
+        const pending = records.filter((r) => r.status === "review");
+        const held = records.filter((r) => r.status === "held");
+        const rate = ((100 * counts.ready) / total).toFixed(1);
+        const rules = [
+          settings.trim && "trim outer spaces",
+          settings.spaces && "collapse repeated spaces",
+          settings.email && "lowercase email domains",
+          settings.blank && "flag empty fields",
+          settings.key >= 0
+            ? "compare keys in column " + (settings.key + 1)
+            : "compare complete records only",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        function bar(label, c, id) {
+          const segments = ["ready", "review", "held"]
+            .filter((k) => c[k])
+            .map((k) => '<i style="width:' + (100 * c[k]) / total + "%;background:" + colors[k] + '"></i>')
+            .join("");
+          return (
+            '<div class="period" id="' +
+            id +
+            '"><b>' +
+            label +
+            '</b><div class="track" aria-hidden="true">' +
+            segments +
+            '</div><div class="totals"><b>' +
+            c.ready +
+            " ready</b><span>" +
+            c.review +
+            " in review</span><span>" +
+            c.held +
+            " held</span></div></div>"
+          );
+        }
+        const movement = Object.entries(categories)
+          .filter(([k]) => startIssues[k] || nowIssues[k])
+          .map(
+            ([k, title]) =>
+              '<tr><th scope="row">' +
+              title +
+              "</th><td>" +
+              startIssues[k] +
+              "</td><td>" +
+              nowIssues[k] +
+              "</td><td>" +
+              signed(nowIssues[k] - startIssues[k]) +
+              "</td></tr>",
+          )
+          .join("");
+        function exceptions(rows, title, kind) {
+          if (!rows.length) return "";
+          const items = rows
+            .map((r) => {
+              const baseline = initial.records[r.i];
+              const original = baseline.flags.join(" · ") || "No initial flags";
+              const status = kind === "held" ? "Held by reviewer" : categories[primaryIssue(r)];
+              const action = {
+                clash: "Check the matching key",
+                duplicate: "Compare matching rows",
+                missing: r.missingKey ? "Supply a key" : "Check the empty field",
+                format: "Check the proposed values",
+                email: "Check the email address",
+                manual: "Check the edited record",
+                formula: "Inspect the formula-like text",
+              };
+              const text = kind === "held" ? "Excluded from matching" : action[primaryIssue(r)];
+              return (
+                '<tr><th scope="row">' +
+                (r.i + 1) +
+                "</th><td>" +
+                original +
+                "</td><td><b>" +
+                status +
+                "</b><br>" +
+                text +
+                "</td></tr>"
+              );
+            })
+            .join("");
+          return (
+            '<section id="' +
+            kind +
+            '"><h2>' +
+            title +
+            " <small>" +
+            rows.length +
+            '</small></h2><table class="exceptions"><thead><tr><th scope="col">Row</th><th scope="col">First pass</th><th scope="col">Current status</th></tr></thead><tbody>' +
+            items +
+            "</tbody></table></section>"
+          );
+        }
+        return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Tidyline · Quality report</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:930px;background:#fffefa;padding:36px 5%;color:#262421;font:15px/1.5 Arial,Helvetica,sans-serif}
+header,footer,.headline,.totals{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px}
+header{padding-bottom:12px;border-bottom:2px solid #262421}
+header strong{font-size:22px;letter-spacing:-1px}
+header strong:before{content:"";display:inline-block;width:20px;height:14px;transform:skewX(-16deg);background:repeating-linear-gradient(#d33c12 0 3px,transparent 3px 5px);margin-right:9px}
+small,footer,.meta,p{font-size:14px;color:#655e55}
+h1{font:400 clamp(34px,5vw,50px)/1.1 Georgia,serif;letter-spacing:-.045em;margin:26px 0 8px}
+h2{font-size:20px;margin:22px 0 9px;letter-spacing:-.04em;break-after:avoid}
+h2 small{margin-left:6px;color:#a43e19}
+.meta{overflow-wrap:anywhere;margin-bottom:22px}
+.headline{padding:20px 22px;background:#f2f1ea;border-radius:12px;border:1px solid #e1ded4;gap:16px}
+.headline strong{font:400 48px/1.1 Georgia,serif;letter-spacing:-.045em;color:#24563e}
+.headline span{display:block;font-size:14px}
+.headline b{font-size:18px}
+.period{display:grid;grid-template-columns:84px auto minmax(230px,37%);gap:12px;align-items:center;margin:13px 0;font-size:14px}
+.track{height:16px;display:flex;overflow:hidden;border-radius:3px}
+.track i+i{border-left:1px solid white}
+.totals b{color:#24563e}.totals span:first-of-type{color:#a43e19}
+p{margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:left;table-layout:fixed}
+td,th{padding:7px 9px;border-bottom:1px solid #dfdcd4;vertical-align:top;overflow-wrap:anywhere}
+thead{background:#f2f1ea;font-size:13px;color:#59534a}
+tbody th{font-weight:500}
+tfoot{font-weight:bold}
+table.counts :is(td,th):not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.counts th:first-child{width:43%}
+.exceptions th:first-child{width:12%}
+.line{margin:18px 0;padding:9px 0;border-block:1px solid #d8d3c6}
+footer{margin-top:24px;border-top:1px solid #bdb8ad;padding-top:10px}
+@media screen and (max-width:680px){
+ body{padding:18px 4%;font-size:14px}.headline{padding:14px}
+ .period{grid-template-columns:74px auto;gap:6px}.totals{grid-column:2}
+ .totals,small,p,.meta,table,thead{font-size:12px}
+ td,th{padding:7px 4px}.exceptions th:first-child{width:15%}.counts th:first-child{width:38%}
+}
+@page{margin:12mm}
+@media print{
+ *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ body{width:100%;max-width:none;padding:0;background:white;font-size:10pt;line-height:1.25}
+ small,footer,.meta,p,table,thead,.period,.headline span{font-size:9pt}
+ .headline,.period,tr,.line,footer{break-inside:avoid}
+ h1{font-size:23pt;margin-top:8pt} h2{font-size:13pt;margin-top:8pt;margin-bottom:5pt}
+ .headline{padding:9px}.headline strong{font-size:28pt}.headline b{font-size:12pt}
+ .exceptions b,.exceptions br{display:none}td,th{padding:2.8pt}.period{margin:6px 0}.line{margin:8px 0;padding:6px 0}p{margin:4pt 0}.meta{margin-bottom:10px}footer{margin-top:8px}thead{display:table-header-group}
+}
+</style>
+</head><body>
+<header><strong>Tidyline</strong><small>${timestamp}</small></header>
+<h1>Data quality report</h1>
+<div class="meta"><bdi>${source}</bdi>${filename ? "" : " · Synthetic sample"} · ${total} records · ${data.headers.length} columns</div>
+<div class="headline">
+<div><strong>${rate}%</strong><span>Ready for export</span></div>
+<div><b>${counts.ready} of ${total} ready</b><span>${signed(delta)} since first pass</span></div>
+<div><b>${pending.length + held.length} excluded</b><span>${pending.length} awaiting review · ${held.length} held</span></div>
+</div>
+<h2>File reconciliation</h2>
+${bar("First pass", before, "before")}${bar("Current", counts, "current")}
+<p id="reconciliation">${counts.ready} ready + ${pending.length} in review + ${held.length} held = ${total} source records. Of the ready records, ${approved} were explicitly approved and ${changed} have changed field values before CSV protection.</p>
+<h2>Open reviews by primary issue</h2>
+<table class="counts"><thead><tr><th scope="col">Issue</th><th scope="col">First pass</th><th scope="col">Current</th><th scope="col">Change</th></tr></thead>
+<tbody>${movement}</tbody><tfoot><tr><th scope="row">In review</th><td>${before.review}</td><td>${counts.review}</td><td>${signed(counts.review - before.review)}</td></tr></tfoot></table>
+<p>Each open record counts once. Holding a record removes it from the queue and can clear a conflict on another row. A lower count can also reflect a manual approval or a change in priority.</p>
+<div class="line"><b>Scope</b><p>The entire file under the current rules, before and after recorded decisions. Search filters and unsaved edits are excluded. Row numbers start at 1 after the header. Use the CSV review log to inspect field values.</p>
+<p>Rules · ${rules}</p></div>
+${exceptions(pending, "Awaiting review", "pending")}${exceptions(held, "Held records", "held")}
+${!pending.length && !held.length ? "<p>All records are ready under the selected rules.</p>" : ""}
+<footer><b>Tidyline</b><span>Local review snapshot · Field contents omitted</span></footer>
+</body></html>`;
+      }
+      $("report").onclick = () => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([qualityReport()], { type: "text/html;charset=utf-8" }));
+        a.download = "tidyline-quality-report.html";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      };
       function download(type) {
         const audit = type === "audit";
         const lines = audit

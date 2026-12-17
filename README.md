@@ -1,12 +1,18 @@
 # Tidyline · CSV review workbench
 
-A supplier sends a catalog with duplicate SKUs, missing vendors and inconsistent formatting. Which rows can go into the inventory system today? Tidyline separates ready records from exceptions and gives a reviewer the original and proposed values for every change.
+Two products share one SKU. Which one belongs in the inventory system, and what happens to the other one?
 
-**[Try the live demo ↗](https://drkmtr1.github.io/tidyline-csv/)**  ·  [View source](index.html)  ·  [Inspect tests](test.py)
+**[Try the live demo](https://drkmtr1.github.io/tidyline-csv/)** · **[See the sample quality report](https://drkmtr1.github.io/tidyline-csv/example.html)** · [Source](index.html) · [Tests](test.py)
+
+Select **Key clashes** to find conflicting records. Open **Compare all 2 rows**. Keep one and hold the other, then undo the decision to verify both records are still there.
+
+The sample starts with 22 ready rows. Reviewing six formatting fixes and resolving one SKU conflict leaves 29 ready, six unresolved and one held. All 36 records are accounted for.
+
+*AI-assisted portfolio demo using synthetic data. Files are processed in your browser.*
 
 [![Tidyline showing the proposed edits for a supplier catalog](preview.webp)](https://drkmtr1.github.io/tidyline-csv/)
 
-**Run it** — Download the project and open `index.html` in a modern browser. No build, sign-in, server or network connection is required. The default catalog contains 36 synthetic records. This is an AI-assisted portfolio demonstration.
+**Run it** — Download the project and open `index.html` in a modern browser. No build, sign-in, server or network connection is required. The default catalog contains 36 synthetic records.
 
 ## Try a review
 
@@ -15,6 +21,22 @@ A supplier sends a catalog with duplicate SKUs, missing vendors and inconsistent
 3. Choose **Edit row** on row 04. Add the missing supplier, save the draft, then approve it. If a later edit introduces a key collision with an approved row, both records return to review. Undo restores the whole prior state.
 4. Open **Export**. The ready file includes every ready row, regardless of search or page. The review log includes each original record, proposed fields, current flags and decision. Check that ready, held and review counts sum to the source count.
 5. Choose **Save session (.json)**. Reload and choose **Resume session** below the table. Your data, settings, saved edits, decisions, filter, search and position return together.
+
+## Find the rows that need attention
+
+**Review by issue** groups every awaiting record once. The sample starts with two rows in a key clash, two identical rows, four records with missing values and six formatting proposals. Select a category, then search within it. **All records** clears both filters. Queue counts always cover the entire file. The row detail lists additional flags.
+
+Priority runs from key clashes and duplicate rows through formula risks, missing fields, email checks, manual edits and formatting. Changes recalculate the groups. Held and approved rows leave the queue. Undo and session restore retain the chosen issue.
+
+## Compare duplicates side by side
+
+Open **Key clashes**, search for **Canvas**, and choose **Compare all 2 rows**. You can see both rows even though the search returned only one. Check highlighted differences and other flags. Struck-through values show the original before edits. Select a keeper and confirm to hold all other members. The review log retains all records. An edited keeper or a keeper with remaining flags stays in review.
+
+Groups larger than four records have navigation controls. Compare all pages before confirming. Cancel closes the comparison unchanged. **Undo** restores the entire group and your previous search in a single action.
+
+## Hand off a reconciliation report
+
+Choose **Export → Download quality report (.html)**, open the file locally and use the browser print command to print it or save a PDF. It contains no scripts or external assets. It reports the entire file under the current rules, irrespective of your search or page. The first pass applies the same rules to the original values without saved edits or approvals. Current totals reflect saved decisions.\n\nAfter batch approving the six formatting fixes and keeping row 03 in the SKU conflict, the example has **29 ready, 6 in review and 1 held** out of 36. The report breaks down queue movement, lists every pending and held record by row number and explains which rules were active. A reduction in open issues can include holds and approvals. It does not certify that every source error was corrected.\n\nThe report includes the filename, generation time, aggregate counts, row numbers and flag labels. It omits field contents. Check the filename before sharing. Keep the CSV review log and session JSON private when they contain sensitive data.
 
 ## How batch approval works
 
