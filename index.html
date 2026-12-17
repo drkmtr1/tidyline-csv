@@ -1,0 +1,1366 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'"
+    />
+    <title>Tidyline · CSV workbench</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        --ink: #262421;
+        --muted: #716e66;
+        --rule: #e3e0d9;
+        --red: #ec4b20;
+        --clay: #ad3512;
+        --mist: #f7f6f1;
+        --green: #24604c;
+      }
+      body {
+        margin: 0;
+        background: var(--mist);
+        color: var(--ink);
+        font:
+          15px/1.45 Arial,
+          Helvetica,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      select,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+        min-width: 0;
+        max-width: 100%;
+      }
+      button,
+      select {
+        cursor: pointer;
+        border: 1px solid #dcd8cf;
+        background: white;
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 550;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+      }
+      button:hover:enabled {
+        background: #efece5;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #de6537;
+        outline-offset: 2px;
+      }
+      svg {
+        flex: none;
+        width: 18px;
+        height: 18px;
+        vertical-align: middle;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.7;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font:
+          500 clamp(38px, 4vw, 62px)/1.1 Georgia,
+          serif;
+        letter-spacing: -0.055em;
+        overflow-wrap: anywhere;
+      }
+      h2 {
+        font-size: 21px;
+        letter-spacing: -0.65px;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      .wrap {
+        width: min(94%, 1460px);
+        margin: auto;
+      }
+      .flex {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .spread {
+        justify-content: space-between;
+      }
+      header {
+        background: #fffefa;
+        border-bottom: 1px solid var(--rule);
+      }
+      header .wrap {
+        min-height: 74px;
+        padding: 14px 0;
+      }
+      .logo {
+        font-size: 26px;
+        font-weight: 750;
+        letter-spacing: -1.4px;
+        gap: 8px;
+      }
+      .logo svg {
+        width: 34px;
+        height: 34px;
+        color: var(--red);
+        stroke-width: 3;
+      }
+      .hint,
+      small {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .mono,
+      .kicker,
+      .rowNum {
+        font:
+          12px/1.45 "SFMono-Regular",
+          Consolas,
+          "Liberation Mono",
+          monospace;
+        letter-spacing: 0.03em;
+      }
+      .kicker {
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .ghost {
+        border-color: transparent;
+        background: transparent;
+        color: #5e5a52;
+      }
+      .dark {
+        color: white;
+        background: var(--ink);
+        border-color: var(--ink);
+      }
+      .dark:hover:enabled {
+        background: #44413c;
+      }
+      .hot {
+        color: white;
+        background: #c93a12;
+        border-color: #c93a12;
+      }
+      .hot:hover:enabled {
+        background: #ac310e;
+      }
+      .top {
+        margin: 24px auto 21px;
+        align-items: end;
+        gap: 24px;
+      }
+      .top > div:first-child {
+        min-width: 0;
+      }
+      .top h1 {
+        margin: 6px 0 10px;
+      }
+      #meta .mono {
+        color: #4e4a43;
+        overflow-wrap: anywhere;
+      }
+      .dot {
+        color: #b4aea1;
+      }
+      .sample {
+        color: var(--clay);
+      }
+      .status {
+        width: 40%;
+        padding-bottom: 4px;
+      }
+      #meter {
+        height: 17px;
+        display: flex;
+        background: #e5e3dc;
+        border-radius: 4px;
+        overflow: hidden;
+        margin-bottom: 12px;
+      }
+      #meter i {
+        background: var(--c);
+        height: 100%;
+        border-right: 2px solid var(--mist);
+      }
+      #meter i:last-child {
+        border: 0;
+      }
+      .legend {
+        font-size: 14px;
+        gap: 16px;
+      }
+      .legend span {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .legend i {
+        background: var(--c);
+        width: 9px;
+        height: 9px;
+        border-radius: 2px;
+      }
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(0, 1.96fr) minmax(355px, 1fr);
+        gap: 18px;
+        align-items: start;
+      }
+      .panel {
+        background: white;
+        border: 1px solid var(--rule);
+        border-radius: 14px;
+        min-width: 0;
+        box-shadow: 0 2px 3px #1e150706;
+        overflow: hidden;
+      }
+      .bar {
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--rule);
+      }
+      .seg {
+        background: var(--mist);
+        padding: 4px;
+        border-radius: 9px;
+        gap: 1px;
+      }
+      .seg button {
+        border: 0;
+        padding: 7px 11px;
+        color: #615e55;
+        font-weight: 500;
+        background: transparent;
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--ink);
+        color: white;
+      }
+      .seg b {
+        font-size: 12px;
+        font-weight: 500;
+        opacity: 0.86;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--rule);
+        border-radius: 8px;
+        padding: 8px 10px;
+        color: var(--muted);
+        width: 180px;
+      }
+      .search input {
+        border: 0;
+        width: 100%;
+        background: none;
+        font-size: 14px;
+        color: var(--ink);
+      }
+      .search:focus-within {
+        outline: 2px solid var(--red);
+      }
+      .search input:focus {
+        outline: 0;
+      }
+      .line {
+        display: grid;
+        grid-template-columns: 44px minmax(0, 0.8fr) minmax(0, 1.5fr) minmax(0, 1fr) 110px;
+        align-items: center;
+        text-align: left;
+        width: 100%;
+        gap: 12px;
+        border-radius: 0;
+        padding: 0 20px;
+      }
+      .labels {
+        background: #f9f8f5;
+        height: 43px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: bold;
+        border-bottom: 1px solid var(--rule);
+      }
+      .line > span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .record {
+        font-size: 14px;
+        font-weight: 400;
+        height: 53px;
+        border: 0;
+        border-bottom: 1px solid #efece7;
+        position: relative;
+      }
+      .record:last-child {
+        border: 0;
+      }
+      .record[aria-current="true"] {
+        background: #fff1e9;
+        box-shadow: inset 4px 0 var(--red);
+      }
+      .record[aria-current="true"] .rowNum {
+        color: var(--clay);
+        font-weight: bold;
+      }
+      .rowNum {
+        color: #827d72;
+      }
+      .line > span:nth-child(3) {
+        font-weight: 600;
+      }
+      .line > span:nth-child(2) {
+        font-family: monospace;
+      }
+      .line .pill {
+        width: fit-content;
+        background: #f1efe9;
+        font-size: 12px;
+        font-weight: 550;
+        padding: 5px 9px;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .line .ready {
+        background: #e8f3eb;
+        color: #2b644c;
+      }
+      .line .review {
+        background: #ffede0;
+        color: #a43e19;
+      }
+      .line .dup {
+        background: #eeeafd;
+        color: #614795;
+      }
+      .pill svg {
+        width: 14px;
+        height: 14px;
+        stroke-width: 2;
+      }
+      .foot {
+        padding: 11px 18px;
+        border-top: 1px solid var(--rule);
+      }
+      .icon {
+        padding: 7px;
+      }
+      #review {
+        overflow-wrap: anywhere;
+      }
+      .reviewBody {
+        padding: 22px;
+      }
+      .note {
+        background: #fff2e7;
+        padding: 14px;
+        border-radius: 8px;
+        margin-bottom: 18px;
+        color: #783316;
+        font-size: 14px;
+        line-height: 1.55;
+      }
+      .note.clear {
+        background: #ecf5ef;
+        color: var(--green);
+      }
+      .note strong {
+        display: block;
+        margin-bottom: 3px;
+        font-size: 15px;
+      }
+      .note button {
+        background: white;
+        border-color: #dfbba9;
+        padding: 6px 10px;
+        margin-top: 9px;
+      }
+      .field {
+        padding: 10px 0;
+        border-bottom: 1px solid #eceae4;
+      }
+      .field > label {
+        font-size: 12px;
+        color: var(--muted);
+        display: block;
+        font-weight: 600;
+        margin-bottom: 5px;
+      }
+      .field textarea {
+        padding: 6px;
+        border: 1px solid #c9c5bc;
+        width: 100%;
+        border-radius: 5px;
+        display: block;
+        resize: vertical;
+      }
+      .diff {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 15px;
+      }
+      .diff del {
+        color: #9d3d22;
+        background: #fff0ea;
+        text-decoration: none;
+        padding: 3px 6px;
+        border-radius: 4px;
+      }
+      .diff ins {
+        color: #18553d;
+        background: #dbf2e6;
+        text-decoration: none;
+        padding: 3px 6px;
+        border-radius: 4px;
+      }
+      #fields {
+        max-height: 336px;
+        overflow: auto;
+      }
+      #fields .field:last-child {
+        border: 0;
+      }
+      .actions {
+        border-top: 1px solid var(--rule);
+        padding: 16px 22px;
+      }
+      .actions button {
+        flex: 1;
+      }
+      .bottom {
+        margin: 13px auto 30px;
+        color: var(--muted);
+      }
+      dialog {
+        width: min(94%, 520px);
+        border: 1px solid var(--rule);
+        border-radius: 16px;
+        padding: 24px;
+        color: var(--ink);
+        box-shadow: 0 24px 90px #2516072b;
+      }
+      dialog::backdrop {
+        background: #201c1666;
+      }
+      dialog p {
+        margin: 14px 0;
+        color: #5e5a52;
+      }
+      dialog label {
+        display: block;
+        margin: 16px 0;
+      }
+      dialog select {
+        display: block;
+        width: 100%;
+        margin-top: 6px;
+      }
+      input[type="checkbox"] {
+        accent-color: var(--clay);
+      }
+      dialog .dark {
+        width: 100%;
+        margin-top: 10px;
+      }
+      #notice {
+        margin: 12px auto;
+        color: #852904;
+        background: #ffe6d6;
+        padding: 12px;
+        border-radius: 8px;
+        overflow-wrap: anywhere;
+      }
+      #notice:empty {
+        display: none;
+      }
+      .empty {
+        padding: 45px 18px;
+        color: var(--muted);
+      }
+      @media (max-width: 1120px) {
+        .workspace {
+          grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr);
+        }
+        .line {
+          grid-template-columns: 32px minmax(0, 0.8fr) minmax(0, 1.3fr) 102px;
+          gap: 7px;
+          padding: 0 13px;
+        }
+        .line > span:nth-child(4) {
+          display: none;
+        }
+        .bar {
+          padding: 13px;
+        }
+        .search {
+          width: 100%;
+        }
+        .status {
+          width: 44%;
+        }
+        .legend {
+          gap: 9px;
+        }
+        .reviewBody {
+          padding: 16px;
+        }
+        .actions {
+          padding: 14px;
+        }
+      }
+      @media (max-width: 820px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+        .status {
+          width: 100%;
+        }
+        .top {
+          margin: 20px auto 17px;
+          gap: 15px;
+        }
+        .headnote {
+          display: none;
+        }
+        .seg {
+          max-width: 100%;
+          flex-wrap: nowrap;
+          overflow: auto;
+        }
+        .seg button {
+          padding: 7px 9px;
+          font-size: 13px;
+        }
+        .search {
+          width: 155px;
+        }
+        .line {
+          grid-template-columns: 30px minmax(0, 0.9fr) minmax(0, 1.5fr) 100px;
+        }
+        .wrap {
+          width: 94%;
+        }
+        .logo {
+          font-size: 22px;
+        }
+        .logo svg {
+          width: 26px;
+        }
+        .bottom {
+          font-size: 12px;
+        }
+        .record {
+          height: 49px;
+        }
+        button {
+          padding: 9px 10px;
+        }
+        header .wrap {
+          min-height: 60px;
+        }
+        .bar {
+          gap: 8px;
+        }
+        .legend {
+          font-size: 13px;
+        }
+      }
+      @media (max-width: 510px) {
+        .line {
+          grid-template-columns: 24px minmax(0, 1fr) 102px;
+        }
+        .line > span:nth-child(2) {
+          display: none;
+        }
+        .search {
+          width: 100%;
+        }
+        .seg {
+          width: 100%;
+          justify-content: space-between;
+        }
+        .seg button {
+          font-size: 12px;
+          padding: 8px 5px;
+          gap: 4px;
+        }
+        .top h1 {
+          font-size: 36px;
+        }
+        .line > span:nth-child(3) {
+          grid-column: 2;
+        }
+        .legend {
+          gap: 8px;
+        }
+        .hint {
+          font-size: 12px;
+        }
+        .logo {
+          font-size: 20px;
+        }
+        .headBtns {
+          gap: 4px;
+        }
+        .headBtns button {
+          font-size: 13px;
+          padding: 8px;
+        }
+        .headBtns svg {
+          width: 15px;
+        }
+        .seg b {
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header
+      ><div class="wrap flex spread">
+        <div class="logo flex"
+          ><svg viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M2 8h11c5 0 5-5 10-5h7M2 16h9c7 0 7-5 14-5h5M2 24h7c8 0 9-5 17-5h4M2 31h5c9 0 11-5 20-5h3"
+            /></svg
+          >Tidyline</div
+        >
+        <div class="headBtns flex"
+          ><span class="hint headnote" style="margin-right: 12px">Files stay in your browser</span
+          ><button id="load"><span data-icon="up"></span>Import CSV</button
+          ><button class="dark" id="export"><span data-icon="down"></span>Export</button></div
+        >
+      </div></header
+    >
+    <main class="wrap">
+      <input hidden type="file" accept=".csv,text/csv" id="file" />
+      <div role="alert" id="notice"></div>
+      <div class="top flex spread">
+        <div
+          ><span class="kicker">Data cleanup</span><h1 id="title">Inventory review</h1
+          ><div class="hint flex" id="meta"></div
+        ></div>
+        <div class="status"><div id="meter"></div><div id="legend" class="legend flex"></div></div>
+      </div>
+      <div class="workspace">
+        <section class="panel" aria-label="Records">
+          <div class="bar flex spread"
+            ><div id="tabs" class="seg flex"></div
+            ><label class="search"
+              ><span data-icon="search"></span
+              ><input
+                id="query"
+                placeholder="Find a record"
+                type="search"
+                aria-label="Search all fields" /></label
+          ></div>
+          <div class="line labels" id="labels"></div><div id="list"></div>
+          <div class="foot flex spread"
+            ><span class="hint" id="count"></span
+            ><div class="flex"
+              ><button class="icon" id="prev" aria-label="Previous page" data-icon="back"></button
+              ><span class="mono" id="page"></span
+              ><button class="icon" id="next" aria-label="Next page" data-icon="next"></button></div
+          ></div>
+        </section>
+        <section class="panel" id="review" tabindex="-1" aria-label="Record review"></section>
+      </div>
+      <div class="bottom flex spread"
+        ><div class="flex"
+          ><button id="rules" data-modal="config"><span data-icon="settings"></span>Cleanup rules</button
+          ><button class="ghost" id="undo"><span data-icon="undo"></span>Undo</button
+          ><button class="ghost" id="reset">Reset</button></div
+        ><button class="ghost" id="sample">Load sample</button></div
+      >
+    </main>
+    <dialog id="config"
+      ><div class="flex spread"
+        ><h2>Cleanup rules</h2><button class="icon" data-close aria-label="Close" data-icon="close"></button
+      ></div>
+      <p
+        >The original file stays intact. Changing rules resets all review decisions and edits for this
+        file.</p
+      >
+      <label>Check for repeated values in<select id="key"></select></label>
+      <label><input id="trim" type="checkbox" /> Trim outer whitespace</label>
+      <label><input id="spaces" type="checkbox" /> Collapse repeated spaces inside fields</label>
+      <label><input id="email" type="checkbox" /> Lowercase email domains</label>
+      <label><input id="blank" type="checkbox" /> Flag empty fields for review</label>
+      <p class="hint"
+        >Exact matches use the proposed text and preserve case. Empty keys always need review. Repeated full
+        rows are flagged regardless of key.</p
+      >
+      <button class="dark" id="apply">Apply rules &amp; restart review</button></dialog
+    >
+    <dialog id="out"
+      ><div class="flex spread"
+        ><h2>Export CSV</h2><button class="icon" data-close aria-label="Close" data-icon="close"></button
+      ></div>
+      <p id="summary"></p>
+      <button class="dark" id="ready">Ready rows</button>
+      <button class="dark" id="issues">Review log</button>
+      <p class="hint"
+        >Ready rows use the current values. The review log includes every original row, its decision, flags
+        and current proposal. Text beginning with a spreadsheet formula trigger is prefixed with an
+        apostrophe in both files. Import identifiers as text to preserve leading zeros.</p
+      ></dialog
+    >
+    <dialog id="confirm"
+      ><h2 id="question"></h2><p id="warning"></p
+      ><div class="flex"
+        ><button data-close>Cancel</button><button class="hot" id="proceed">Continue</button></div
+      ></dialog
+    >
+    <script>
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const escapeHTML = (value) =>
+        String(value).replace(
+          /[&<>"']/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+        );
+      const paths = {
+        up: "M12 16V3m-5 5 5-5 5 5M4 14v6h16v-6",
+        down: "M12 3v13m-5-5 5 5 5-5M4 15v5h16v-5",
+        back: "m15 6-6 6 6 6",
+        next: "m9 6 6 6-6 6",
+        close: "M6 6l12 12M6 18 18 6",
+        check: "m4 12 5 5L20 6",
+        arrow: "M4 12h16m-6-6 6 6-6 6",
+        edit: "m16 4 4 4L8 20H4v-4ZM14 6l4 4",
+        settings: "M3 7h4m4 0h10M3 17h10m4 0h4M7 4v6h4V4zM13 14v6h4v-6Z",
+        undo: "M3 10h11a6 6 0 0 1 0 12h-3M9 4l-6 6 6 6",
+        search: "M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6",
+        dup: "M9 9h11v11H9zM5 15H3V3h12v2",
+        review: "M12 4v9m0 5v1",
+        held: "M6 4v16M18 4v16",
+      };
+      const icon = (name) =>
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[name] + '"/></svg>';
+      document.querySelectorAll("[data-icon]").forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
+      document
+        .querySelectorAll("[data-close]")
+        .forEach((el) => (el.onclick = () => el.closest("dialog").close()));
+
+      // Strict CSV parsing keeps malformed files from silently shifting column values.
+      function parseCSV(text) {
+        text = text.replace(/^\uFEFF/, "");
+        if (text.includes("\0")) throw Error("Use UTF-8 CSV without null characters.");
+        const rows = [];
+        let row = [],
+          cell = "",
+          quoted = false,
+          closed = false;
+        function field() {
+          row.push(cell);
+          cell = "";
+          closed = false;
+          if (row.length > 40) throw Error("Maximum 40 columns.");
+        }
+        function record() {
+          field();
+          rows.push(row);
+          row = [];
+          if (rows.length > 5001) throw Error("Maximum 5,000 data records.");
+        }
+        for (let i = 0; i < text.length; i++) {
+          const c = text[i];
+          if (quoted) {
+            if (c !== '"') cell += c;
+            else if (text[i + 1] === '"') {
+              cell += '"';
+              i++;
+            } else {
+              quoted = false;
+              closed = true;
+            }
+          } else if (c === ",") field();
+          else if (c === "\r" || c === "\n") {
+            record();
+            if (c === "\r" && text[i + 1] === "\n") i++;
+          } else if (closed)
+            throw Error("Unexpected text after closing quote in record " + (rows.length + 1) + ".");
+          else if (c === '"') {
+            if (cell) throw Error("Unexpected quote in record " + (rows.length + 1) + ".");
+            quoted = true;
+          } else cell += c;
+        }
+        if (quoted) throw Error("Missing closing quote.");
+        if (cell || closed || row.length) record();
+        const headers = rows.shift() || [],
+          keys = headers.map((x) => x.trim().toLowerCase());
+        if (!keys.length || keys.includes("") || new Set(keys).size !== keys.length)
+          throw Error("Provide unique, nonempty column names.");
+        if (!rows.length) throw Error("Include at least one data record.");
+        const bad = rows.findIndex((r) => r.length !== headers.length);
+        if (bad >= 0)
+          throw Error(
+            "Data record " +
+              (bad + 1) +
+              " has " +
+              rows[bad].length +
+              " fields. Expected " +
+              headers.length +
+              ".",
+          );
+        return { headers, rows };
+      }
+      function sample() {
+        const items = [
+          "Linen apron",
+          "Ceramic carafe",
+          "Oak serving board",
+          "Glass tumbler",
+          "Dune table lamp",
+          "Woven market bag",
+          "Enamel tray",
+          "Stoneware cup",
+          "Canvas pouch",
+          "Alpine stool",
+          "Copper pitcher",
+          "Maple coaster",
+          "Wool cushion",
+          "Brass hook",
+          "Cotton towel",
+          "Olive spoon",
+          "Rattan basket",
+          "Bento box",
+          "Cork mat",
+          "Glass vase",
+          "Ash bench",
+          "Clay planter",
+          "Cedar chest",
+          "Birch shelf",
+          "Salt cellar",
+          "Walnut frame",
+          "Tea infuser",
+          "Linen napkin",
+          "Brass candle holder",
+          "Storage jar",
+          "Studio bowl",
+          "Wire basket",
+          "Porcelain plate",
+          "Canvas runner",
+          "Marble pestle",
+          "Slate board",
+        ];
+        const vendors = ["Fieldworks", "Atelier Iris", "Northwood", "Mira Studio", "Forma", "Olive & Co."];
+        const rows = items.map((item, i) => [
+          "00" + (4821 + i),
+          item,
+          vendors[i % 6],
+          ["64", "48", "39", "12", "110", "45", "28", "24", "35"][i % 9] + ".00",
+          "orders@" + ["field", "iris", "northwood", "mira", "forma", "olive"][i % 6] + ".example",
+        ]);
+        for (const i of [0, 5, 14, 17, 24, 29]) {
+          rows[i][1] = " " + rows[i][1].replace(" ", "   ") + " ";
+          rows[i][4] = rows[i][4].replace(".example", ".EXAMPLE");
+        }
+        for (const i of [3, 10, 18, 23]) rows[i][2] = "";
+        rows[2][0] = rows[8][0];
+        rows[26] = [...rows[25]];
+        return { headers: ["SKU", "Product name", "Supplier", "Unit price (USD)", "Email"], rows };
+      }
+      let data,
+        filename,
+        settings,
+        decisions,
+        historyStack,
+        records,
+        filter,
+        selected,
+        page,
+        editing = false,
+        counts;
+      const pageSize = 8;
+      const hasFormula = (s) =>
+        /^[\s\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2060-\u206f]*[=+@\-＝＋＠－]/u.test(s) ||
+        /^[\t\r\n]/.test(s);
+      function propose(s) {
+        if (settings.trim) s = s.trim();
+        if (settings.spaces) s = s.replace(/ {2,}/g, " ");
+        if (settings.email && /^[^\s@]+@[^\s@]+$/.test(s))
+          s = s.slice(0, s.indexOf("@") + 1) + s.split("@")[1].toLowerCase();
+        return s;
+      }
+      function analyze() {
+        const seen = new Map(),
+          keys = new Map();
+        function group(map, key, i) {
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(i);
+          return map.get(key);
+        }
+        records = data.rows.map((original, i) => {
+          const decision = decisions.get(i);
+          const values = decision?.values || original.map(propose);
+          const row = {
+            i,
+            original,
+            values,
+            flags: [],
+            decision: decision?.status,
+            group: [],
+            keyGroup: [],
+          };
+          if (values.some((v, k) => v !== original[k])) row.flags.push("Changed text");
+          if (values.some(hasFormula)) row.flags.push("Formula-like value");
+          if (
+            values.some(
+              (v, k) =>
+                /^(e[-_ ]?mail)( address)?$/i.test(data.headers[k].trim()) &&
+                v.trim() &&
+                !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+            )
+          )
+            row.flags.push("Check email");
+          if (values.some((v, k) => !v.trim() && (settings.blank || settings.key === k)))
+            row.flags.push("Missing value");
+          row.group = group(seen, JSON.stringify(values), i);
+          if (settings.key >= 0 && values[settings.key].trim())
+            row.keyGroup = group(keys, values[settings.key], i);
+          return row;
+        });
+        counts = { ready: 0, review: 0, held: 0 };
+        for (const r of records) {
+          if (r.group.length > 1) r.flags.unshift("Duplicate row");
+          else if (r.keyGroup.length > 1) r.flags.unshift("Repeated key");
+          r.status = r.decision || (r.flags.length ? "review" : "ready");
+          counts[r.status]++;
+        }
+      }
+      function initialize(input, name) {
+        data = input;
+        filename = name;
+        settings = {
+          trim: true,
+          spaces: true,
+          email: true,
+          blank: true,
+          key: input.headers.findIndex((h) => /^(sku|id|order id|product id)$/i.test(h.trim())),
+        };
+        restart();
+      }
+      function restart() {
+        decisions = new Map();
+        historyStack = [];
+        filter = "all";
+        page = 0;
+        editing = false;
+        $("query").value = "";
+        $("notice").textContent = "";
+        analyze();
+        selected = records.find((r) => r.status === "review")?.i ?? 0;
+        page = Math.floor(selected / pageSize);
+        render();
+      }
+      const colors = { ready: "#306550", review: "#ed5021", held: "#a09c94" };
+      const titles = { all: "All", review: "Review", ready: "Ready", held: "Held" };
+      function matches() {
+        const q = $("query").value.trim().toLowerCase();
+        return records.filter(
+          (r) =>
+            (filter === "all" || r.status === filter) &&
+            (!q || [...r.values, ...r.original, ...r.flags].some((s) => s.toLowerCase().includes(q))),
+        );
+      }
+      function render() {
+        $("title").textContent = filename ? "File review" : "Inventory review";
+        $("meta").innerHTML =
+          '<span class="mono">' +
+          escapeHTML(filename || "spring_catalog.csv") +
+          '</span><span class="dot">/</span>' +
+          records.length +
+          " rows · " +
+          data.headers.length +
+          " columns" +
+          (filename ? "" : '<span class="sample">Synthetic sample</span>');
+        $("meter").innerHTML = Object.keys(colors)
+          .filter((k) => counts[k])
+          .map((k) => '<i style="--c:' + colors[k] + ";flex:" + counts[k] + '"></i>')
+          .join("");
+        $("legend").innerHTML = Object.keys(colors)
+          .map(
+            (k) =>
+              '<span><i style="--c:' +
+              colors[k] +
+              '"></i><b>' +
+              counts[k] +
+              "</b> " +
+              titles[k].toLowerCase() +
+              "</span>",
+          )
+          .join("");
+        $("tabs").innerHTML = Object.keys(titles)
+          .map(
+            (k) =>
+              '<button data-tab="' +
+              k +
+              '" aria-pressed="' +
+              (filter === k) +
+              '">' +
+              titles[k] +
+              " <b>" +
+              (counts[k] ?? records.length) +
+              "</b></button>",
+          )
+          .join("");
+        $("undo").disabled = !historyStack.length;
+        const visible = matches(),
+          pages = Math.max(1, Math.ceil(visible.length / pageSize));
+        page = Math.min(page, pages - 1);
+        const start = page * pageSize,
+          chunk = visible.slice(start, start + pageSize);
+        if (!chunk.some((r) => r.i === selected)) selected = chunk[0]?.i ?? -1;
+        $("page").textContent = page + 1 + " / " + pages;
+        $("prev").disabled = !page;
+        $("next").disabled = page === pages - 1;
+        $("count").textContent = visible.length
+          ? start + 1 + "–" + (start + chunk.length) + " of " + visible.length + " rows"
+          : "No rows";
+        function cells(v) {
+          if (v.length === 1) v = ["", v[0], ""];
+          return [0, 1, 2]
+            .map((j) => "<span>" + escapeHTML(v[j] ?? (j === 1 && v.length === 1 ? v[0] : "")) + "</span>")
+            .join("");
+        }
+        $("labels").innerHTML = "<span>#</span>" + cells(data.headers) + "<span>Decision</span>";
+        $("list").innerHTML =
+          chunk
+            .map((r) => {
+              const dup = r.status === "review" && (r.group.length > 1 || r.keyGroup.length > 1);
+              const name = dup ? "dup" : r.status === "ready" ? "check" : r.status;
+              const text = dup
+                ? r.group.length > 1
+                  ? "Duplicate"
+                  : "Key clash"
+                : r.decision === "ready"
+                  ? "Approved"
+                  : titles[r.status];
+              return (
+                '<button class="line record" data-row="' +
+                r.i +
+                '" aria-current="' +
+                (selected === r.i) +
+                '"><span class="rowNum">' +
+                String(r.i + 1).padStart(2, "0") +
+                "</span>" +
+                cells(r.values.map((v) => v || "—")) +
+                '<span class="pill ' +
+                (dup ? "dup" : r.status) +
+                '">' +
+                icon(name) +
+                text +
+                "</span></button>"
+              );
+            })
+            .join("") || '<p class="empty">No matching records. Try another filter or search.</p>';
+        inspect();
+      }
+      function inspect() {
+        const r = records[selected];
+        if (!r) {
+          $("review").innerHTML = '<p class="empty">Select a row to inspect its values.</p>';
+          return;
+        }
+        const dup = r.keyGroup.length > 1 ? r.keyGroup : r.group;
+        let message =
+          dup.length > 1
+            ? "Compare with row " +
+              dup
+                .filter((i) => i !== r.i)
+                .slice(0, 4)
+                .map((i) => '<button data-jump="' + i + '">' + (i + 1) + "</button>")
+                .join(" ") +
+              " before approving."
+            : r.flags.includes("Formula-like value")
+              ? "Formula-like text will receive an apostrophe on export."
+              : r.flags.includes("Missing value")
+                ? "Edit blank fields, hold the row or approve the empty value."
+                : r.flags.includes("Check email")
+                  ? "Check the email address for missing or misplaced characters."
+                  : r.flags.length
+                    ? "Original → proposed. Dots mark spaces in the original text."
+                    : "This row matches the current rules.";
+        const changed = r.original.filter((v, k) => v !== r.values[k]).length;
+        const heading =
+          r.flags.length === 1 && changed
+            ? changed + " proposed change" + (changed === 1 ? "" : "s")
+            : r.flags.join(" · ") || "Ready to export";
+        const fields = r.values
+          .map((v, k) => {
+            const raw = r.original[k];
+            const output = editing
+              ? '<textarea rows="2" id="v' + k + '">' + escapeHTML(v) + "</textarea>"
+              : v === raw
+                ? escapeHTML(v || "—")
+                : "<del>" +
+                  escapeHTML(raw.replace(/ /g, "·") || "—") +
+                  "</del>" +
+                  icon("arrow") +
+                  "<ins>" +
+                  escapeHTML(v || "—") +
+                  "</ins>";
+            return (
+              '<div class="field"><label for="v' +
+              k +
+              '">' +
+              escapeHTML(data.headers[k]) +
+              '</label><div class="diff">' +
+              output +
+              "</div></div>"
+            );
+          })
+          .join("");
+        $("review").innerHTML =
+          '<div class="bar flex spread"><h2>Row ' +
+          String(r.i + 1).padStart(2, "0") +
+          '</h2><button id="edit">' +
+          icon("edit") +
+          (editing ? "Cancel edit" : "Edit row") +
+          "</button></div>" +
+          '<div class="reviewBody"><div class="note ' +
+          (r.flags.length ? "" : "clear") +
+          '"><strong>' +
+          escapeHTML(heading) +
+          "</strong>" +
+          message +
+          '</div><div id="fields">' +
+          fields +
+          "</div></div>" +
+          '<div class="actions flex">' +
+          (editing
+            ? '<button class="hot" id="save">Save for review</button>'
+            : '<button id="hold">Hold row</button><button class="hot" id="approve">' +
+              icon("check") +
+              "Approve row</button>") +
+          "</div>";
+        $("edit").onclick = () => {
+          editing = !editing;
+          inspect();
+          if (editing) $("v0").focus();
+        };
+        if (editing) {
+          r.values.forEach((value, k) => ($("v" + k).value = value));
+        }
+        if (editing)
+          $("save").onclick = () =>
+            change(
+              "review",
+              r.values.map((v, k) =>
+                $("v" + k).value === v.replace(/\r\n?/g, "\n") ? v : $("v" + k).value,
+              ),
+            );
+        else {
+          $("hold").onclick = () => change("held", r.values);
+          $("approve").onclick = () => change("ready", r.values);
+        }
+      }
+      function change(status, values) {
+        historyStack.push({ selected, old: decisions.get(selected), filter, q: $("query").value, page });
+        decisions.set(selected, { status, values });
+        editing = false;
+        analyze();
+        if (status !== "review") {
+          const available = matches().filter((x) => x.status === "review");
+          const next = available.find((x) => x.i > selected) || available[0];
+          if (next) {
+            selected = next.i;
+            page = Math.floor(matches().indexOf(next) / pageSize);
+          }
+        }
+        render();
+      }
+      function confirmAction(title, msg, run) {
+        $("question").textContent = title;
+        $("warning").textContent = msg;
+        $("proceed").onclick = () => {
+          $("confirm").close();
+          run();
+        };
+        $("confirm").showModal();
+      }
+      function discard(run) {
+        if (decisions.size || editing)
+          confirmAction("Discard this review?", "All current edits and decisions will be lost.", run);
+        else run();
+      }
+      $("undo").onclick = () => {
+        const t = historyStack.pop();
+        if (!t) return;
+        if (t.old) decisions.set(t.selected, t.old);
+        else decisions.delete(t.selected);
+        selected = t.selected;
+        filter = t.filter;
+        $("query").value = t.q;
+        page = t.page;
+        editing = false;
+        analyze();
+        render();
+      };
+      $("reset").onclick = () => discard(restart);
+      $("sample").onclick = () => discard(() => initialize(sample(), ""));
+      $("load").onclick = () => $("file").click();
+      $("file").onchange = async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        e.target.value = "";
+        try {
+          if (f.size > 2 * 1024 * 1024) throw Error("Maximum file size is 2 MiB.");
+          const input = parseCSV(new TextDecoder("utf-8", { fatal: true }).decode(await f.arrayBuffer()));
+          discard(() => initialize(input, f.name));
+        } catch (error) {
+          $("notice").textContent =
+            "Import failed. " + error.message + " Your current review is unchanged.";
+        }
+      };
+      $("rules").onclick = () => {
+        $("key").innerHTML =
+          '<option value="-1">Full rows only</option>' +
+          data.headers.map((v, i) => '<option value="' + i + '">' + escapeHTML(v) + "</option>").join("");
+        $("key").value = settings.key;
+        for (const key of ["trim", "spaces", "email", "blank"]) $(key).checked = settings[key];
+        $("config").showModal();
+      };
+      $("apply").onclick = () => {
+        settings.key = Number($("key").value);
+        for (const key of ["trim", "spaces", "email", "blank"]) settings[key] = $(key).checked;
+        $("config").close();
+        restart();
+      };
+      function choose(i) {
+        selected = i;
+        editing = false;
+        render();
+        if (innerWidth <= 820) $("review").scrollIntoView({ block: "start" });
+      }
+      $("list").onclick = (e) => {
+        const row = e.target.closest("[data-row]");
+        if (row) choose(Number(row.dataset.row));
+      };
+      $("review").addEventListener("click", (e) => {
+        if (e.target.dataset.jump) {
+          const i = Number(e.target.dataset.jump);
+          filter = "all";
+          $("query").value = "";
+          page = Math.floor(i / pageSize);
+          choose(i);
+        }
+      });
+      $("tabs").onclick = (e) => {
+        const b = e.target.closest("[data-tab]");
+        if (b) {
+          filter = b.dataset.tab;
+          page = 0;
+          selected = -1;
+          editing = false;
+          render();
+        }
+      };
+      $("query").oninput = () => {
+        page = 0;
+        selected = -1;
+        editing = false;
+        render();
+      };
+      $("prev").onclick = () => {
+        page--;
+        editing = false;
+        render();
+      };
+      $("next").onclick = () => {
+        page++;
+        editing = false;
+        render();
+      };
+      function safeCell(v) {
+        const text = String(v);
+        return '"' + (hasFormula(text) ? "'" : "") + text.replace(/"/g, '""') + '"';
+      }
+      function download(type) {
+        const audit = type === "audit";
+        const lines = audit
+          ? [
+              [
+                "Record",
+                "Decision",
+                "Flags",
+                ...data.headers.map((h) => "Original " + h),
+                ...data.headers.map((h) => "Current " + h),
+              ],
+              ...records.map((r) => [
+                r.i + 1,
+                r.decision === "ready" ? "approved" : r.status,
+                r.flags.join(" | "),
+                ...r.original,
+                ...r.values,
+              ]),
+            ]
+          : [data.headers, ...records.filter((r) => r.status === "ready").map((r) => r.values)];
+        const csv = lines.map((row) => row.map(safeCell).join(",")).join("\r\n") + "\r\n";
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+        a.download = "tidyline-" + type + ".csv";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
+      $("export").onclick = () => {
+        $("summary").textContent =
+          counts.ready +
+          " ready rows across the entire file. " +
+          counts.review +
+          " awaiting review and " +
+          counts.held +
+          " held rows are excluded from the ready file." +
+          (editing ? " Unsaved edits are excluded." : "");
+        $("ready").disabled = !counts.ready;
+        $("out").showModal();
+      };
+      $("ready").onclick = () => download("ready");
+      $("issues").onclick = () => download("audit");
+      initialize(sample(), "");
+    </script></body
+  ></html
+>
