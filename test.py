@@ -262,6 +262,55 @@ def checks():
         page.click('[data-issue="formula"]')
         assert 'Check email' in page.inner_text('#review')
         page.click('[data-tab="all"]')
+        # Keep a member without dismissing unrelated issues. A filtered view
+        # must still show every member. Cancel and Undo are non-destructive.
+        page.reload()
+        page.click('[data-issue="clash"]')
+        page.fill('#query','Canvas')
+        page.click('#compare')
+        assert page.locator('#matchGrid input').count()==2
+        assert page.locator('#matchGrid .different').count()>0
+        assert page.is_disabled('#resolve')
+        page.check('#matchGrid input[value="8"]')
+        page.click('#conflicts #matchActions [data-close]')
+        assert counts()==[22,14,0]
+        page.click('#compare')
+        page.check('#matchGrid input[value="8"]')
+        page.click('#resolve')
+        assert counts()==[23,12,1]
+        assert page.inner_text('#review h2')=='Row 09'
+        page.click('#undo')
+        assert counts()==[22,14,0]
+        assert page.input_value('#query')=='Canvas'
+        page.click('[data-issue="duplicate"]')
+        page.click('#compare')
+        assert page.locator('#matchGrid .different').count()==0
+        page.check('#matchGrid input[value="25"]')
+        page.click('#resolve')
+        assert counts()==[23,12,1]
+        page.click('#undo')
+        upload('id,product,email\n'+''.join(f'01,Item {i},bad\n' for i in range(6)))
+        page.wait_for_selector('text=trial.csv')
+        page.set_viewport_size({'width':375,'height':812})
+        page.click('#compare')
+        assert page.locator('#matchGrid input').count()==4
+        page.click('#matchNext')
+        assert page.locator('#matchGrid input').count()==2
+        page.check('#matchGrid input[value="5"]')
+        assert 'still need review' in page.inner_text('#matchNotes')
+        page.click('#matchPrev')
+        assert page.evaluate('document.querySelector("#conflicts").scrollWidth<=document.querySelector("#conflicts").clientWidth')
+        page.click('#resolve')
+        assert counts()==[0,1,5]
+        assert 'Check email' in page.inner_text('#review')
+        page.click('#export')
+        review=rows('#issues')
+        assert len(review)==7
+        assert [r[1] for r in review[1:]]==['held']*5+['review']
+        page.click('#out [data-close]')
+        page.click('#undo')
+        assert counts()==[0,6,0]
+        page.set_viewport_size({'width':1400,'height':950})
         assert not errors, errors
         browser.close()
         print('Tidyline browser checks passed')

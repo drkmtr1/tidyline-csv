@@ -811,6 +811,119 @@
           gap: 6px;
         }
       }
+      #compare {
+        display: flex;
+        color: #543987;
+        font-weight: 600;
+        border-color: #c4afde;
+        gap: 8px;
+        width: 100%;
+      }
+      #conflicts {
+        width: min(96%, 1000px);
+      }
+      #conflicts h2 {
+        overflow-wrap: anywhere;
+      }
+      #matchGrid {
+        max-height: 46vh;
+        overflow: auto;
+        margin-top: 10px;
+        outline: 1px solid var(--rule);
+        border-radius: 8px;
+      }
+      #matchGrid table {
+        border-collapse: separate;
+        border-spacing: 0;
+        width: 100%;
+        font-size: 14px;
+        text-align: left;
+        table-layout: fixed;
+      }
+      #matchGrid th,
+      #matchGrid td {
+        padding: 10px 12px;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+        border-inline-end: 1px solid var(--rule);
+        border-bottom: 1px solid var(--rule);
+        white-space: pre-wrap;
+      }
+      #matchGrid th:first-child {
+        position: sticky;
+        left: 0;
+        width: 145px;
+        background: #faf9f6;
+        color: var(--muted);
+        font-size: 13px;
+        z-index: 1;
+      }
+      #matchGrid thead th {
+        position: sticky;
+        top: 0;
+        background: #faf9f6;
+        z-index: 2;
+        vertical-align: middle;
+      }
+      #matchGrid thead th:first-child {
+        z-index: 3;
+      }
+      #matchGrid label {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        cursor: pointer;
+        margin: 0;
+        padding: 5px 0;
+        font-size: 14px;
+      }
+      #matchGrid input {
+        accent-color: var(--clay);
+      }
+      #matchGrid .different {
+        background-color: #fff3e5;
+      }
+      #matchGrid .chosen {
+        background-color: #e6f5ec;
+      }
+      #matchGrid del,
+      #matchGrid ins {
+        display: block;
+      }
+      #matchGrid del {
+        color: #8d5137;
+      }
+      #matchGrid ins {
+        text-decoration: none;
+      }
+      #matchNotes {
+        padding: 12px 0 0;
+        margin: 0;
+        font-size: 14px;
+        color: #49433c;
+      }
+      #matchBar {
+        padding-top: 12px;
+      }
+      #matchActions {
+        margin-top: 14px;
+      }
+      #matchActions button {
+        white-space: normal;
+      }
+      @media (max-width: 600px) {
+        #conflicts {
+          padding: 16px;
+        }
+        #matchGrid th:first-child {
+          width: 90px;
+        }
+        #matchGrid td,
+        #matchGrid th {
+          padding: 8px;
+          font-size: 13px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -876,6 +989,23 @@
         ></div
       >
     </main>
+    <dialog id="conflicts" aria-labelledby="compareTitle">
+      <div class="flex spread"
+        ><h2 id="compareTitle">Compare records</h2
+        ><button class="icon" data-close aria-label="Close" data-icon="close"></button
+      ></div>
+      <p class="hint" id="matchIntro"></p>
+      <div id="matchBar" class="flex spread"
+        ><button id="matchPrev">Previous</button><span id="matchRange" class="mono"></span
+        ><button id="matchNext">Next</button></div
+      >
+      <div id="matchGrid" tabindex="0" aria-label="Matching rows and field differences"></div>
+      <p id="matchNotes" role="status"></p>
+      <div class="flex spread" id="matchActions"
+        ><button data-close>Cancel</button
+        ><button id="resolve" class="hot" disabled>Choose a record</button></div
+      >
+    </dialog>
     <dialog id="batch">
       <div class="flex spread"
         ><h2>Review formatting</h2
@@ -1394,6 +1524,8 @@
         if (r.status === "held")
           message =
             "Held rows are excluded from matching and export. Return to review to check for conflicts.";
+        if (!editing && dup.length > 1)
+          message += '<button id="compare">' + icon("dup") + "Compare all " + dup.length + " rows</button>";
         const changed = r.original.filter((v, k) => v !== r.values[k]).length;
         const heading =
           r.status === "held"
@@ -1453,6 +1585,7 @@
                 icon("check") +
                 "Approve row</button>") +
           "</div>";
+        if ($("compare")) $("compare").onclick = () => compare(dup);
         $("edit").onclick = () => {
           editing = !editing;
           inspect();
@@ -1497,6 +1630,162 @@
           return next === v.slice(0, at) + v.slice(at).toLowerCase();
         });
       }
+      // Compare the complete active collision group, even when the main table is
+      // filtered. Page wide groups to keep large imports usable in the browser.
+      const groupPageSize = 4;
+      let members = [],
+        keeper = null,
+        memberPage = 0,
+        differences = [];
+      function compare(indices) {
+        members = indices.map((i) => records[i]);
+        keeper = null;
+        memberPage = Math.floor(indices.indexOf(selected) / groupPageSize);
+        differences = data.headers.map((_, k) => members.some((r) => r.values[k] !== members[0].values[k]));
+        $("matchIntro").textContent =
+          members.length +
+          " active records across the file. " +
+          (differences.some(Boolean)
+            ? "Peach cells differ across the group."
+            : "All proposed fields match.") +
+          " Choose one to keep. Every other member goes on hold. Originals stay in the review log.";
+        $("conflicts").showModal();
+        showGroup();
+      }
+      function remainingFlags(r) {
+        return r.flags.filter((f) => !["Duplicate row", "Repeated key"].includes(f));
+      }
+      function pendingKeeper(r) {
+        return !!(r.decision || r.missingKey || remainingFlags(r).length);
+      }
+      function describeKeeper() {
+        const n = members.length - 1;
+        const count = n + " " + (n === 1 ? "row" : "rows");
+        $("resolve").disabled = !keeper;
+        $("resolve").textContent = keeper
+          ? "Keep row " + (keeper.i + 1) + " · Hold " + n
+          : "Choose a record";
+        $("matchNotes").textContent = keeper
+          ? "Row " +
+            (keeper.i + 1) +
+            (pendingKeeper(keeper) ? " will still need review." : " will be ready.") +
+            " The other " +
+            count +
+            " will be held across all pages. One Undo restores the group."
+          : "No changes until you confirm. Rows with other issues still need review.";
+        for (const cell of $("matchGrid").querySelectorAll("[data-member]"))
+          cell.classList.toggle("chosen", keeper?.i === Number(cell.dataset.member));
+      }
+      function showGroup() {
+        const first = memberPage * groupPageSize;
+        const rows = members.slice(first, first + groupPageSize);
+        $("matchBar").style.display = members.length > groupPageSize ? "flex" : "none";
+        $("matchPrev").disabled = memberPage === 0;
+        $("matchNext").disabled = first + rows.length === members.length;
+        $("matchRange").textContent = first + 1 + "–" + (first + rows.length) + " of " + members.length;
+        const head = rows
+          .map(
+            (r) =>
+              '<th scope="col" data-member="' +
+              r.i +
+              '"><label><input name="keeper" type="radio" value="' +
+              r.i +
+              '" ' +
+              (keeper === r ? "checked" : "") +
+              ">Row " +
+              (r.i + 1) +
+              "</label></th>",
+          )
+          .join("");
+        const cells = data.headers
+          .map(
+            (header, k) =>
+              '<tr><th scope="row">' +
+              escapeHTML(header) +
+              "</th>" +
+              rows
+                .map((r) => {
+                  const current = escapeHTML(r.values[k] || "—");
+                  const before =
+                    r.original[k] !== r.values[k]
+                      ? "<del>" + escapeHTML(r.original[k] || "—") + "</del>"
+                      : "";
+                  return (
+                    '<td data-member="' +
+                    r.i +
+                    '" class="' +
+                    (differences[k] ? "different" : "") +
+                    '">' +
+                    before +
+                    "<ins>" +
+                    current +
+                    "</ins></td>"
+                  );
+                })
+                .join("") +
+              "</tr>",
+          )
+          .join("");
+        const other = rows
+          .map(
+            (r) =>
+              '<td data-member="' +
+              r.i +
+              '">' +
+              escapeHTML(remainingFlags(r).join(" · ") || (r.decision ? "Manual check" : "None")) +
+              "</td>",
+          )
+          .join("");
+        $("matchGrid").innerHTML =
+          '<table style="min-width:' +
+          (innerWidth < 601 ? 90 + rows.length * 94 : 145 + rows.length * 180) +
+          'px"><thead><tr><th scope="col">Keep one</th>' +
+          head +
+          "</tr></thead><tbody>" +
+          cells +
+          '<tr><th scope="row">Other flags</th>' +
+          other +
+          "</tr></tbody></table>";
+        $("matchGrid").scrollTop = 0;
+        $("matchGrid").scrollLeft = 0;
+        describeKeeper();
+      }
+      $("matchGrid").onchange = (e) => {
+        if (e.target.name !== "keeper") return;
+        keeper = members.find((r) => r.i === Number(e.target.value));
+        describeKeeper();
+      };
+      $("matchPrev").onclick = () => {
+        memberPage--;
+        showGroup();
+      };
+      $("matchNext").onclick = () => {
+        memberPage++;
+        showGroup();
+      };
+      $("resolve").onclick = () => {
+        if (!keeper || !members.includes(keeper) || members.some((r) => records[r.i] !== r)) return;
+        const changes = members.map((r) => [
+          r.i,
+          { status: r === keeper ? (pendingKeeper(r) ? "review" : "ready") : "held", values: r.values },
+        ]);
+        $("conflicts").close();
+        applyDecisions(changes);
+        const n = members.length - 1;
+        $("result").textContent =
+          "Kept row " +
+          (keeper.i + 1) +
+          (pendingKeeper(keeper) ? " for review." : " as ready.") +
+          " " +
+          n +
+          " " +
+          (n === 1 ? "row" : "rows") +
+          " held. Undo restores the group.";
+        filter = "all";
+        $("query").value = "";
+        page = Math.floor(keeper.i / pageSize);
+        choose(keeper.i);
+      };
       let batchRows = [];
       $("bulk").onclick = () => {
         batchRows = matches().filter(lowRisk);
