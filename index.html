@@ -723,6 +723,94 @@
           gap: 4px;
         }
       }
+      #priorities {
+        gap: 8px;
+        margin: 0 0 15px;
+        align-items: center;
+      }
+      #priorities .kicker {
+        margin-right: 5px;
+      }
+      #priorities button {
+        font-size: 13px;
+        font-weight: 500;
+        padding: 6px 11px 6px 9px;
+        border: 1px solid #dedad0;
+        gap: 8px;
+      }
+      #priorities button[aria-pressed="true"] {
+        background: #282522;
+        color: white;
+        border-color: #282522;
+      }
+      #priorities strong {
+        display: inline-grid;
+        place-items: center;
+        padding: 2px 5px;
+        min-width: 22px;
+        border-radius: 5px;
+        font-size: 12px;
+        color: #763514;
+        background: #fbe5d1;
+      }
+      #priorities [data-issue="clash"] strong,
+      #priorities [data-issue="duplicate"] strong {
+        background: #ece6fc;
+        color: #644c9a;
+      }
+      #priorities [data-issue="formula"] strong {
+        background: #fbded5;
+        color: #922505;
+      }
+      #priorities [data-issue="format"] strong {
+        background: #ecebe6;
+        color: #555149;
+      }
+      #priorities .clear {
+        background: none;
+        color: var(--clay);
+        border-color: transparent;
+      }
+      #priorities .hint {
+        padding: 7px 0;
+      }
+      @media (min-width: 1121px) {
+        .top {
+          margin: 18px auto 16px;
+        }
+        .record {
+          height: 50px;
+        }
+        .reviewBody {
+          padding: 16px 20px;
+        }
+        .field {
+          padding: 9px 0;
+        }
+        .bar {
+          padding: 15px 20px;
+        }
+        .note {
+          margin-bottom: 10px;
+        }
+      }
+      @media (max-width: 700px) {
+        #priorities {
+          gap: 6px;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        #priorities .kicker,
+        #priorities .hint {
+          grid-column: 1/-1;
+        }
+        #priorities button {
+          justify-content: start;
+          font-size: 12px;
+          padding: 6px;
+          gap: 6px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -753,6 +841,7 @@
         ></div>
         <div class="status"><div id="meter"></div><div id="legend" class="legend flex"></div></div>
       </div>
+      <nav class="flex" id="priorities" aria-label="Open reviews by primary issue"></nav>
       <div class="workspace">
         <section class="panel" aria-label="Records">
           <div class="bar flex spread"
@@ -1107,11 +1196,73 @@
       }
       const colors = { ready: "#306550", review: "#ed5021", held: "#a09c94" };
       const titles = { all: "All", review: "Review", ready: "Ready", held: "Held" };
+      // Assign one primary issue to each pending record. The counts sum to the
+      // review queue, even if a single row has more than one validation flag.
+      const categories = {
+        clash: "Key clashes",
+        duplicate: "Duplicate rows",
+        formula: "Formula risks",
+        missing: "Missing values",
+        email: "Email issues",
+        manual: "Manual checks",
+        format: "Formatting",
+      };
+      function primaryIssue(r) {
+        if (r.status !== "review") return "";
+        if (r.keyGroup.length > 1 && r.keyGroup.length > r.group.length) return "clash";
+        if (r.group.length > 1) return "duplicate";
+        if (r.flags.includes("Formula-like value")) return "formula";
+        if (r.flags.includes("Missing value")) return "missing";
+        if (r.flags.includes("Check email")) return "email";
+        return r.decision || !r.flags.length ? "manual" : "format";
+      }
+      function issues(rows) {
+        const counts = Object.fromEntries(Object.keys(categories).map((k) => [k, 0]));
+        for (const r of rows) if (r.status === "review") counts[primaryIssue(r)]++;
+        return counts;
+      }
+      function showPriorities() {
+        const byIssue = issues(records);
+        const active = Object.hasOwn(categories, filter);
+        const buttons = Object.keys(categories)
+          .filter((k) => byIssue[k] || k === filter)
+          .map(
+            (k) =>
+              '<button data-issue="' +
+              k +
+              '" aria-pressed="' +
+              (filter === k) +
+              '"><strong>' +
+              byIssue[k] +
+              "</strong>" +
+              categories[k] +
+              "</button>",
+          )
+          .join("");
+        $("priorities").innerHTML =
+          '<span class="kicker">Review by issue</span>' +
+          (buttons || '<span class="hint">Review queue cleared</span>') +
+          (active
+            ? '<button class="clear" data-issue="all">' + icon("close") + "All records</button>"
+            : "");
+        $("query").placeholder = active ? "Search this issue" : "Find a record";
+      }
+      $("priorities").onclick = (e) => {
+        const b = e.target.closest("[data-issue]");
+        if (!b) return;
+        filter = filter === b.dataset.issue ? "all" : b.dataset.issue;
+        $("query").value = "";
+        selected = -1;
+        page = 0;
+        editing = false;
+        render();
+        $("priorities").querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      };
       function matches() {
         const q = $("query").value.trim().toLowerCase();
         return records.filter(
           (r) =>
-            (filter === "all" || r.status === filter) &&
+            (filter === "all" || r.status === filter || primaryIssue(r) === filter) &&
             (!q || [...r.values, ...r.original, ...r.flags].some((s) => s.toLowerCase().includes(q))),
         );
       }
@@ -1156,6 +1307,7 @@
               "</b></button>",
           )
           .join("");
+        showPriorities();
         $("undo").disabled = !historyStack.length;
         const visible = matches(),
           pages = Math.max(1, Math.ceil(visible.length / pageSize));
@@ -1208,7 +1360,8 @@
                 "</span></button>"
               );
             })
-            .join("") || '<p class="empty">No matching records. Try another filter or search.</p>';
+            .join("") ||
+          '<p class="empty">No matching records. Clear your search or choose All to return.</p>';
         inspect();
       }
       function inspect() {
@@ -1508,6 +1661,7 @@
       $("tabs").onclick = (e) => {
         const b = e.target.closest("[data-tab]");
         if (b) {
+          if (Object.hasOwn(categories, filter)) $("query").value = "";
           filter = b.dataset.tab;
           page = 0;
           selected = -1;
@@ -1662,7 +1816,7 @@
         if (
           !exact(view, ["selected", "page", "filter", "query"]) ||
           !cell(view.query) ||
-          !Object.keys(titles).includes(view.filter) ||
+          ![...Object.keys(titles), ...Object.keys(categories)].includes(view.filter) ||
           !Number.isInteger(view.selected) ||
           view.selected < -1 ||
           view.selected >= rows.length ||

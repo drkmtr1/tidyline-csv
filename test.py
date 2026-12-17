@@ -228,6 +228,40 @@ def checks():
         page.wait_for_selector('#notice:visible')
         assert '5,000' in page.inner_text('#notice')
         assert counts()==[11,4989,0]
+        # Issue categories partition the review queue. Search stays inside the
+        # issue and persists across session reloads, while All clears the query.
+        page.reload()
+        assert page.locator('#priorities strong').all_text_contents()==['2','2','4','6']
+        page.click('[data-issue="clash"]')
+        assert page.locator('.record').count()==2
+        page.fill('#query','Canvas')
+        assert page.locator('.record').count()==1
+        assert page.inner_text('#review h2')=='Row 09'
+        triage=snap()
+        page.reload()
+        resume(triage)
+        page.wait_for_selector('text=Session restored.')
+        assert page.locator('[data-issue="clash"]').get_attribute('aria-pressed')=='true'
+        assert page.input_value('#query')=='Canvas'
+        page.click('#hold')
+        assert page.locator('[data-issue="clash"] strong').inner_text()=='0'
+        page.click('#undo')
+        assert page.inner_text('#review h2')=='Row 09'
+        page.click('[data-issue="all"]')
+        assert page.input_value('#query')==''
+        assert page.locator('.record').count()==8
+        page.click('[data-issue="missing"]')
+        assert page.locator('.record').count()==4
+        page.click('[data-issue="format"]')
+        assert page.locator('.record').count()==6
+        page.click('[data-issue="duplicate"]')
+        assert page.locator('.record').count()==2
+        upload('id,email,product\n01,bad,=7\n02,bad,Tea\n03,,Car')
+        page.wait_for_selector('[data-issue="formula"]')
+        assert page.locator('#priorities strong').all_text_contents()==['1','1','1']
+        page.click('[data-issue="formula"]')
+        assert 'Check email' in page.inner_text('#review')
+        page.click('[data-tab="all"]')
         assert not errors, errors
         browser.close()
         print('Tidyline browser checks passed')
